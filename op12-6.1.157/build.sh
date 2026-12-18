@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# WildKernels-compatible local builder for OnePlus 12 (SM8650 / pineapple)
+# LarpKernel local GKI 2.0 builder for OnePlus 12 (SM8650 / pineapple)
 # Target: ColorOS 17 / A17 android14-6.1.157 (CPH2581_17.0.0.100(EX01))
 # Source base: OnePlusOSS/android_kernel_common_oneplus_sm8650 (oneplus/sm8650_b_16.0.0_oneplus_13r @ 7a7ae28e84)
 # Stack: KernelSU-Next (dev @ 8d5f83e6, v33764, uapi 7) + SUSFS v2.4.0 (fda3dab6) + WildKernels main patches

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# WildKernels-style local GKI 2.0 builder for realme 11 Pro (RMX3770 / RE5869 / mt6877)
+# LarpKernel local GKI 2.0 builder for realme 11 Pro (RMX3770 / RE5869 / mt6877)
 # Target: RMX3770_15.0.0.1910(CN01) — stock 6.6.118-android15-8-o-ga031df45165f-4k
 # Source base: AOSP kernel/common android15-6.6-2026-01 (6.6.118) + Clang 18.0.0 r510928
 # Stack: KernelSU-Next (pershoot/dev-susfs) + SUSFS v2.4.0 + BBG + BBRv3 + NTSync
