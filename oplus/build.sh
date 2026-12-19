@@ -327,15 +327,38 @@ EOF
     [ -f "$fix" ] || die "$(basename "$main_patch") does not apply to this tree and kernel_patches has no fix_ patch for it"
     echo "  -> $(basename "$main_patch") with $(basename "$fix") for the rejected hunks"
     patch -p1 --forward --batch --no-backup-if-mismatch < "$main_patch" || true
-    patch -p1 --forward --batch --no-backup-if-mismatch < "$fix"
+    local main_rejects
+    main_rejects="$(find . -name "*.rej" -print -delete)"
+    if ! patch -p1 --forward --batch --no-backup-if-mismatch < "$fix"; then
+      # The fix patch was written for trees where more of the main patch fails. A fix hunk
+      # may be rejected only when the file already holds what the hunk would leave there:
+      # the added lines together with the context on one side of them.
+      while IFS= read -r rej; do
+        [ -n "$rej" ] || continue
+        python3 - "$rej" "${rej%.rej}" <<'PY' || die "$(basename "$fix") does not apply to ${rej%.rej}"
+import re, sys
+rej, target = sys.argv[1:3]
+text = open(target, errors="surrogateescape").read()
+for hunk in re.split(r"(?m)^@@ .*\n", open(rej, errors="surrogateescape").read())[1:]:
+    after = [line for line in hunk.split("\n") if line[:1] in (" ", "+")]
+    added = [i for i, line in enumerate(after) if line[0] == "+"]
+    if not added:
+        sys.exit(1)
+    sides = (after[:added[-1] + 1], after[added[0]:])
+    if not any("".join(line[1:] + "\n" for line in side) in text for side in sides):
+        sys.exit(1)
+PY
+        echo "  -> ${rej%.rej}: the rejected fix hunks are already applied"
+        rm -f "$rej"
+      done < <(find . -name "*.rej")
+    fi
     fixed="$(grep -E '^\+\+\+ ' "$fix" | awk '{print $2}' | sed -E 's#^[ab]/##')"
     while IFS= read -r rej; do
       [ -n "$rej" ] || continue
       target="${rej#./}"
       target="${target%.rej}"
       grep -Fxq "$target" <<<"$fixed" || die "rejected hunks in $target are not covered by $(basename "$fix")"
-      rm -f "$rej"
-    done < <(find . -name "*.rej")
+    done <<<"$main_rejects"
   fi
   python3 "$COMPAT_PY" --stage 2 --root "$COMMON_DIR" --kmi "$KMI" --sublevel "$SUBLEVEL" --soc "$SOC" --state "$state"
   apply "$KERNEL_PATCHES_DIR/common/hide_adb_jdwp_sockets.patch"
