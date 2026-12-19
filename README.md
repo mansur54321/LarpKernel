@@ -29,7 +29,7 @@ These two have their own folder with an audit against the stock vendor modules.
 
 [`oplus/`](./oplus) builds the same kind of kernel for 52 more device files, every OnePlus phone and tablet with a published Android 16 kernel branch, from one script. The [Build kernels](./.github/workflows/build.yml) workflow compiles them on GitHub Actions.
 
-Status on 2026-12-19: one device file, `OP12-A17`, was compiled, on the same machine as the OnePlus 12 build above. Its image has the same config and differs from that build in 1374 of 38357504 bytes: two build IDs, `kallsyms` offsets and the module signing certificate. The other 51 have not been compiled yet.
+Status on 2026-12-19: all 52 device files compile on GitHub Actions. The script stops a build whose final config has lost `CONFIG_KSU` or `CONFIG_KSU_SUSFS`. `OP12-A17` built from the same commit on a GitHub runner and on an Arch-based machine gives the same image except for 1165 of 38357504 bytes: two build IDs, the module signing certificate and the `kallsyms` offsets behind it.
 
 No lineup kernel has been booted, and none was checked against the vendor modules of a stock firmware the way the two devices above were. The device table comes from the [WildKernels OnePlus project](https://github.com/WildKernels/OnePlus_KernelSU_SUSFS) and was not verified on phones. Keep the stock `boot` image of your firmware at hand before you flash one.
 
