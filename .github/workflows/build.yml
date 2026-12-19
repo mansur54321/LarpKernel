@@ -41,7 +41,9 @@ jobs:
           cd oplus/devices
           shopt -s nullglob
           names=()
-          for pattern in ${SELECTION//,/ }; do
+          # read, not an unquoted expansion: the patterns must reach the loop unexpanded.
+          read -ra patterns <<<"${SELECTION//,/ }"
+          for pattern in "${patterns[@]}"; do
             [ "$pattern" != all ] || pattern='*'
             [[ "$pattern" =~ ^[A-Za-z0-9._*?-]+$ ]] || { echo "::error::bad device pattern: $pattern"; exit 1; }
             matches=( $pattern.conf )
@@ -153,14 +155,15 @@ jobs:
           [ "${#infos[@]}" -gt 0 ] || { echo "::error::no build produced a zip"; exit 1; }
           info() { sed -n "s/^$2=//p" "$1"; }
           {
-            echo "Built by [this workflow run]($RUN_URL) from commit \`$COMMIT\`: OnePlusOSS sources, KernelSU-Next and SUSFS, every input pinned in \`oplus/\`."
+            echo "Built by [this workflow run]($RUN_URL) from commit \`$COMMIT\`: kernel source, KernelSU-Next and SUSFS, every input pinned in \`oplus/\`."
             echo
             echo "The images are compiled, not booted: nobody has flashed a build from this run unless a line below says so. Keep a copy of your stock \`boot\` image before you flash."
             echo
             echo "| Device | OS | Kernel | KernelSU-Next | SUSFS | SHA-256 of the zip |"
             echo "| --- | --- | --- | --- | --- | --- |"
             for f in "${infos[@]}"; do
-              echo "| $(info "$f" device) | $(info "$f" os) | \`$(info "$f" kernel)\` | $(info "$f" ksun) | $(info "$f" susfs) | \`$(info "$f" zip_sha256)\` |"
+              os="$(info "$f" os)"
+              echo "| $(info "$f" device) | ${os:-any} | \`$(info "$f" kernel)\` | $(info "$f" ksun) | $(info "$f" susfs) | \`$(info "$f" zip_sha256)\` |"
             done
           } > ../notes.md
           sha256sum -- *.zip > SHA256SUMS

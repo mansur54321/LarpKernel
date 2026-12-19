@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# LarpKernel builder for devices whose kernel source OnePlus publishes at
-# github.com/OnePlusOSS. One file in devices/ describes one device; the inputs
-# shared by all of them are in pins.conf.
+# LarpKernel builder for GKI kernels: a device file in devices/ names a kernel
+# source (a OnePlusOSS repository, or the Android common kernel when COMMON_URL
+# says so), the compiler and the options. The inputs shared by all files are in
+# pins.conf.
 #
 #   ./build.sh <DEVICE> [--fresh] [--patch-only] [--compile-only]
 #
@@ -52,6 +53,10 @@ LTO="thin"
 HMBIRD=0
 HMBIRD_DIR=""
 NTSYNC_COMPAT=""
+COMMON_URL=""
+MODULES_REPO=""
+MODULES_COMMIT=""
+PATCH_OS=""
 BBR3=1
 DROIDSPACES=1
 RUST=""
@@ -64,6 +69,9 @@ BLACKLIST_MODULES="$DEFAULT_BLACKLIST"
 source "$DEVICE_CONF"
 DROIDSPACES="${ENV_DROIDSPACES:-$DROIDSPACES}"
 UNAME_SUFFIX="${ENV_UNAME_SUFFIX:-$UNAME_SUFFIX}"
+COMMON_URL="${COMMON_URL:-https://github.com/OnePlusOSS/$COMMON_REPO}"
+# kernel_patches names some patches after the Android version they were written for.
+PATCH_OS="${PATCH_OS:-$OS_VERSION}"
 
 CACHE_DIR="$ROOT_DIR/cache"
 WORK_DIR="$ROOT_DIR/work/$DEVICE"
@@ -76,7 +84,7 @@ KSUN_DIR="$KERNEL_PLATFORM_DIR/KernelSU-Next"
 KERNEL_PATCHES_DIR="$CACHE_DIR/kernel_patches"
 SUSFS_DIR="$CACHE_DIR/susfs4ksu"
 COMPAT_PY="$CACHE_DIR/apply_kernel_compat-${COMPAT_COMMIT:0:12}.py"
-META_FILE="$WORK_DIR/${MODEL}_${OS_VERSION}.txt"
+META_FILE="$WORK_DIR/${MODEL}${OS_VERSION:+_$OS_VERSION}.txt"
 GKI_DEFCONFIG="$COMMON_DIR/arch/arm64/configs/gki_defconfig"
 
 # cache/ and work/ hold several gigabytes of data that this script can fetch again.
@@ -163,8 +171,8 @@ ensure_sources() {
     "$(awk -v f="AnyKernel3-$AK3_REV.tar.gz" '$2 == f {print $1}' "$ROOT_DIR/toolchains.sha256")"
   fetch_verified "https://raw.githubusercontent.com/WildKernels/OnePlus_KernelSU_SUSFS/$COMPAT_COMMIT/scripts/kernel_fix_patches/apply_kernel_compat.py" "$COMPAT_PY" "$COMPAT_SHA256"
 
-  git_fetch_pin "https://github.com/OnePlusOSS/$COMMON_REPO" "$CACHE_DIR/src/$COMMON_REPO" "$COMMON_COMMIT" --depth=1
-  git_fetch_pin "https://github.com/OnePlusOSS/$MODULES_REPO" "$CACHE_DIR/src/$MODULES_REPO" "$MODULES_COMMIT" --depth=1
+  git_fetch_pin "$COMMON_URL" "$CACHE_DIR/src/$COMMON_REPO" "$COMMON_COMMIT" --depth=1
+  [ -z "$MODULES_REPO" ] || git_fetch_pin "https://github.com/OnePlusOSS/$MODULES_REPO" "$CACHE_DIR/src/$MODULES_REPO" "$MODULES_COMMIT" --depth=1
   git_pin https://github.com/WildKernels/kernel_patches "$KERNEL_PATCHES_DIR" "$KERNEL_PATCHES_COMMIT" --depth=1
   git_pin https://gitlab.com/simonpunk/susfs4ksu.git "$SUSFS_DIR" "$SUSFS_COMMIT" --depth=1
   git_clone_pin https://github.com/KernelSU-Next/KernelSU-Next "$CACHE_DIR/KernelSU-Next" "$KSUN_COMMIT"
@@ -174,7 +182,7 @@ ensure_sources() {
     echo "[*] Unpacking a clean source tree for $DEVICE..."
     rm -rf "$WORK_DIR"
     mkdir -p "$WORK_DIR" "$AK3_DIR"
-    git_export "$CACHE_DIR/src/$MODULES_REPO" "$MODULES_COMMIT" "$WORK_DIR"
+    [ -z "$MODULES_REPO" ] || git_export "$CACHE_DIR/src/$MODULES_REPO" "$MODULES_COMMIT" "$WORK_DIR"
     git_export "$CACHE_DIR/src/$COMMON_REPO" "$COMMON_COMMIT" "$COMMON_DIR"
     if [ "$COMMON_PATH" != "kernel_platform/common" ]; then
       mkdir -p "$KERNEL_PLATFORM_DIR"
@@ -225,8 +233,10 @@ host_fixes() {
   if grep -q '\$(Q)\$(MAKE) -C \$(SUBCMD_SRC) OUTPUT=\$(abspath \$(dir \$@))\/ \$(abspath \$@)' tools/bpf/resolve_btfids/Makefile 2>/dev/null; then
     sed -i '/\$(Q)\$(MAKE) -C \$(SUBCMD_SRC) OUTPUT=\$(abspath \$(dir \$@))\/ \$(abspath \$@)/s//$(Q)$(MAKE) -C $(SUBCMD_SRC) EXTRA_CFLAGS="$(CFLAGS)" OUTPUT=$(abspath $(dir $@))\/ $(abspath $@)/' tools/bpf/resolve_btfids/Makefile
   fi
+  # host-subcmd-c89-loop: the line above hands -std=gnu89 to libsubcmd, and 5.15.94 to 5.15.104
+  # declare a loop variable there in the C99 way.
   local fix
-  for fix in host-libbpf-const.patch host-openssl4-no-engine.patch; do
+  for fix in host-libbpf-const.patch host-openssl4-no-engine.patch host-subcmd-c89-loop.patch; do
     if patch -p1 --forward --dry-run < "$REPO_DIR/lib/host-fixes/$fix" >/dev/null 2>&1; then
       patch -p1 --forward < "$REPO_DIR/lib/host-fixes/$fix" >/dev/null
       echo "  -> host fix $fix"
@@ -238,7 +248,7 @@ host_fixes() {
 
 apply_patches() {
   read_kernel_version
-  echo "[*] $DEVICE ($PLATFORM, $SOC): $KERNEL_FULL_VER, $OS_VERSION"
+  echo "[*] $DEVICE ($PLATFORM, $SOC): $KERNEL_FULL_VER${OS_VERSION:+, $OS_VERSION}"
 
   echo "[1/11] Cleaning ABI protected exports..."
   cd "$KERNEL_PLATFORM_DIR"
@@ -319,15 +329,38 @@ EOF
     [ -f "$fix" ] || die "$(basename "$main_patch") does not apply to this tree and kernel_patches has no fix_ patch for it"
     echo "  -> $(basename "$main_patch") with $(basename "$fix") for the rejected hunks"
     patch -p1 --forward --batch --no-backup-if-mismatch < "$main_patch" || true
-    patch -p1 --forward --batch --no-backup-if-mismatch < "$fix"
+    local main_rejects
+    main_rejects="$(find . -name "*.rej" -print -delete)"
+    if ! patch -p1 --forward --batch --no-backup-if-mismatch < "$fix"; then
+      # The fix patch was written for trees where more of the main patch fails. A fix hunk
+      # may be rejected only when the file already holds what the hunk would leave there:
+      # the added lines together with the context on one side of them.
+      while IFS= read -r rej; do
+        [ -n "$rej" ] || continue
+        python3 - "$rej" "${rej%.rej}" <<'PY' || die "$(basename "$fix") does not apply to ${rej%.rej}"
+import re, sys
+rej, target = sys.argv[1:3]
+text = open(target, errors="surrogateescape").read()
+for hunk in re.split(r"(?m)^@@ .*\n", open(rej, errors="surrogateescape").read())[1:]:
+    after = [line for line in hunk.split("\n") if line[:1] in (" ", "+")]
+    added = [i for i, line in enumerate(after) if line[0] == "+"]
+    if not added:
+        sys.exit(1)
+    sides = (after[:added[-1] + 1], after[added[0]:])
+    if not any("".join(line[1:] + "\n" for line in side) in text for side in sides):
+        sys.exit(1)
+PY
+        echo "  -> ${rej%.rej}: the rejected fix hunks are already applied"
+        rm -f "$rej"
+      done < <(find . -name "*.rej")
+    fi
     fixed="$(grep -E '^\+\+\+ ' "$fix" | awk '{print $2}' | sed -E 's#^[ab]/##')"
     while IFS= read -r rej; do
       [ -n "$rej" ] || continue
       target="${rej#./}"
       target="${target%.rej}"
       grep -Fxq "$target" <<<"$fixed" || die "rejected hunks in $target are not covered by $(basename "$fix")"
-      rm -f "$rej"
-    done < <(find . -name "*.rej")
+    done <<<"$main_rejects"
   fi
   python3 "$COMPAT_PY" --stage 2 --root "$COMMON_DIR" --kmi "$KMI" --sublevel "$SUBLEVEL" --soc "$SOC" --state "$state"
   apply "$KERNEL_PATCHES_DIR/common/hide_adb_jdwp_sockets.patch"
@@ -374,7 +407,7 @@ EOF
   if [ "$HMBIRD" = 1 ]; then
     local p
     # HMBIRD_DIR: the fengchi patch for an older sublevel sits in a subfolder of kernel_patches.
-    for p in "${HMBIRD_DIR:+$HMBIRD_DIR/}fengchi_${MODEL}_${OS_VERSION}.patch" overwriter.patch hmbird_config.patch; do
+    for p in "${HMBIRD_DIR:+$HMBIRD_DIR/}fengchi_${MODEL}_${PATCH_OS}.patch" overwriter.patch hmbird_config.patch; do
       [ -f "$KERNEL_PATCHES_DIR/oneplus/hmbird/$p" ] || die "patch not found: oneplus/hmbird/$p"
       echo "  -> oneplus/hmbird/$p"
       sed 's/\r$//' "$KERNEL_PATCHES_DIR/oneplus/hmbird/$p" | patch -p1 --forward -F3
@@ -420,7 +453,7 @@ EOF
   done
 
   echo "[7/11] Applying NTSync and the Unicode fix..."
-  local ntsync="$common/ntsync/ntsync_compat_${NTSYNC_COMPAT:-${KMI}_${OS_VERSION}}.patch"
+  local ntsync="$common/ntsync/ntsync_compat_${NTSYNC_COMPAT:-${KMI}_${PATCH_OS}}.patch"
   [ -f "$ntsync" ] || ntsync="$common/ntsync/ntsync_compat_${KMI}.patch"
   if [ "$KMI" = "android16-6.12" ]; then
     rm -f include/uapi/linux/ntsync.h drivers/misc/ntsync.c
@@ -659,7 +692,8 @@ WRAP
 
   "${mk[@]}" olddefconfig
   # Kconfig drops an option whose dependencies are not met without saying so.
-  for opt in KSU KSU_SUSFS; do
+  # RUST: a file that names a Rust toolchain builds a tree whose config asks for Rust.
+  for opt in KSU KSU_SUSFS ${RUST:+RUST}; do
     grep -q "^CONFIG_$opt=y" "$out/.config" || die "CONFIG_$opt is not set in the final config"
   done
 
@@ -686,7 +720,7 @@ WRAP
         patch -p1 --forward < "$KERNEL_PATCHES_DIR/common/bbg/0001-Enable-volume-input-to-enable-bbg-efisp-patch.patch"
       fi ;;
   esac
-  local zip_name="AK3_${MODEL}_${OS_VERSION}_${KERNEL_FULL_VER}_KSUN_${KSUVER}_SuSFS_${SUSVER}.zip"
+  local zip_name="AK3_${MODEL}${OS_VERSION:+_$OS_VERSION}_${KERNEL_FULL_VER}_KSUN_${KSUVER}_SuSFS_${SUSVER}.zip"
   rm -f "$OUT_DIR/$zip_name"
   zip -r9 "$OUT_DIR/$zip_name" ./* -x "*.git*" -x "README.md" >/dev/null
 
