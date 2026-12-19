@@ -692,7 +692,8 @@ WRAP
 
   "${mk[@]}" olddefconfig
   # Kconfig drops an option whose dependencies are not met without saying so.
-  for opt in KSU KSU_SUSFS; do
+  # A file that names a Rust toolchain builds a tree whose config has Rust; Kconfig drops it without a word.
+  for opt in KSU KSU_SUSFS ${RUST:+RUST}; do
     grep -q "^CONFIG_$opt=y" "$out/.config" || die "CONFIG_$opt is not set in the final config"
   done
 
