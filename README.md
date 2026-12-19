@@ -23,7 +23,15 @@ The build scripts pin every input and check the result against the stock vendor 
 | ![OnePlus](https://img.shields.io/badge/OnePlus-F5010C?style=flat-square&logo=oneplus&logoColor=white) | OnePlus 12 `CPH2581` | ![Qualcomm](https://img.shields.io/badge/SM8650-3253DC?style=flat-square&logo=qualcomm&logoColor=white) Snapdragon 8 Gen 3 | ColorOS 17, `CPH2581_17.0.0.100(EX01)` | `6.1.157-android14-11` | [`op12-6.1.157`](./op12-6.1.157) |
 | ![realme](https://img.shields.io/badge/realme-FFC915?style=flat-square&logoColor=black) | realme 11 Pro `RMX3770` | ![MediaTek](https://img.shields.io/badge/MT6877-EC9430?style=flat-square&logo=mediatek&logoColor=white) Dimensity 7050 | realme UI 6, `RMX3770_11.F.44` | `6.6.118-android15-8` | [`rmx3770-6.6.118`](./rmx3770-6.6.118) |
 
-More current OPlus devices are planned. Each one is a folder with its own pins, patch list and audit (see [Adding a device](#adding-a-device)).
+These two have their own folder with an audit against the stock vendor modules.
+
+### OnePlusOSS lineup
+
+[`oplus/`](./oplus) builds the same kind of kernel for 52 more device files, every OnePlus phone and tablet with a published Android 16 kernel branch, from one script. The [Build kernels](./.github/workflows/build.yml) workflow compiles them on GitHub Actions.
+
+Status on 2026-12-19: one device file, `OP12-A17`, was compiled, on the same machine as the OnePlus 12 build above. Its image has the same config and differs from that build in 1374 of 38357504 bytes: two build IDs, `kallsyms` offsets and the module signing certificate. The other 51 have not been compiled yet.
+
+No lineup kernel has been booted, and none was checked against the vendor modules of a stock firmware the way the two devices above were. The device table comes from the [WildKernels OnePlus project](https://github.com/WildKernels/OnePlus_KernelSU_SUSFS) and was not verified on phones. Keep the stock `boot` image of your firmware at hand before you flash one.
 
 ## What the kernels contain
 
@@ -58,11 +66,13 @@ Device pages hold the details: [OnePlus 12](./op12-6.1.157/README.md), [realme 1
 ```bash
 cd op12-6.1.157        # or rmx3770-6.6.118
 ./build.sh --fresh
+
+./oplus/build.sh OP13  # any device of the OnePlusOSS lineup
 ```
 
 The script downloads what it needs into `cache/`, patches a clean tree in `work/`, compiles with the AOSP prebuilt clang and ThinLTO, and writes the archives to `dist/`. `--patch-only` and `--compile-only` run the two halves separately.
 
-Host tools: `bash`, `git`, `curl`, `tar`, `gzip`, `zip`, `patch`, `make`, `bc`, `bison`, `flex`, `perl`, `python3`, OpenSSL and libelf with headers. The realme build also needs `bpftool`, `mkbootimg`, and stock files from the phone in `stock/` ([which ones](./rmx3770-6.6.118/README.md#stock-files)). Tested on an Arch-based host with glibc 2.44 and OpenSSL 4; `scripts/host-*.patch` in each device folder exist for exactly that combination.
+Host tools: `bash`, `git`, `curl`, `tar`, `gzip`, `zip`, `patch`, `make`, `bc`, `bison`, `flex`, `perl`, `python3`, OpenSSL and libelf with headers. The realme build also needs `bpftool`, `mkbootimg`, and stock files from the phone in `stock/` ([which ones](./rmx3770-6.6.118/README.md#stock-files)). Tested on an Arch-based host with glibc 2.44 and OpenSSL 4; the patches in `lib/host-fixes/` exist for exactly that combination.
 
 ### Inputs are pinned
 
@@ -88,20 +98,30 @@ Results for each device are on its page.
 ## Repository layout
 
 ```
-lib/common.sh            pinned fetch helpers shared by the device builders
+lib/common.sh            pinned fetch helpers shared by the builders
+lib/host-fixes/          host build fixes for glibc 2.44 and OpenSSL 4
 op12-6.1.157/
   build.sh               pins, patch list, compile, AnyKernel3 zip
   audit_image.py         CRC, task_struct and config audit
-  scripts/               host build fixes for glibc 2.44 and OpenSSL 4
 rmx3770-6.6.118/
   build.sh               the same, plus the audit and the AVB-signed boot.img
   audit_rmx3770.py       CRC, task_struct and config audit
-  scripts/               host build fixes, stock image fetcher
+  scripts/               stock image fetcher
+oplus/
+  build.sh               one builder for the OnePlusOSS lineup
+  devices/               one file per device: source pins, compiler, options
+  pins.conf              KernelSU-Next, SUSFS, patch set and toolchain pins
+  toolchains.sha256      checksums of the compiler archives
+  update-pins.sh         moves the source pins to the current branch heads
+.github/workflows/
+  build.yml              builds the lineup on GitHub Actions
 ```
 
 `cache/`, `work/`, `dist/`, `stock/` and `keys/` are created next to `build.sh` and are not committed.
 
 ## Adding a device
+
+A device with a OnePlusOSS source branch is one file in `oplus/devices/`: see [the lineup page](./oplus/README.md#adding-a-device). A device that needs its own patch list or an audit gets a folder:
 
 1. Copy the closest device folder: `op12-6.1.157` for a vendor source tree, `rmx3770-6.6.118` for a plain AOSP GKI branch.
 2. Set the pins at the top of `build.sh` and the stock `uname` suffix.
@@ -117,10 +137,11 @@ LarpKernel is build and audit tooling. The kernel features come from these proje
 | [KernelSU](https://github.com/tiann/KernelSU), [KernelSU-Next](https://github.com/KernelSU-Next/KernelSU-Next) | tiann, rifsxd and contributors | root |
 | [KernelSU-Next `dev-susfs`](https://github.com/pershoot/KernelSU-Next) | pershoot | KernelSU-Next with SUSFS built in, realme build |
 | [susfs4ksu](https://gitlab.com/simonpunk/susfs4ksu) | simonpunk | hiding root from userspace |
-| [kernel_patches](https://github.com/WildKernels/kernel_patches), [OnePlus_KernelSU_SUSFS](https://github.com/WildKernels/OnePlus_KernelSU_SUSFS), [GKI_KernelSU_SUSFS](https://github.com/WildKernels/GKI_KernelSU_SUSFS) | WildKernels (TheWildJames and contributors) | SUSFS fix patches, BBRv3 and NTSync backports, optimisation patches, the SUSFS source-compat scripts, the toolchain cache |
+| [kernel_patches](https://github.com/WildKernels/kernel_patches), [OnePlus_KernelSU_SUSFS](https://github.com/WildKernels/OnePlus_KernelSU_SUSFS), [GKI_KernelSU_SUSFS](https://github.com/WildKernels/GKI_KernelSU_SUSFS) | WildKernels (TheWildJames and contributors) | SUSFS fix patches, BBRv3 and NTSync backports, optimisation patches, the SUSFS source-compat scripts, the toolchain cache, the device table of the OnePlusOSS lineup |
 | [Baseband-guard](https://github.com/vc-teahouse/Baseband-guard) | vc-teahouse | write protection for modem and bootloader partitions |
 | [Droidspaces-OSS](https://github.com/ravindu644/Droidspaces-OSS) | ravindu644 | SysV IPC patch that keeps the `task_struct` ABI |
 | [AnyKernel3](https://github.com/osm0sis/AnyKernel3) | osm0sis, WildKernels fork | flashable zip |
+| [ZyC Clang](https://github.com/ZyCromerZ/Clang) | ZyCromerZ | compiler for the sm8750 builds |
 | [Android common kernel](https://android.googlesource.com/kernel/common), [OnePlusOSS](https://github.com/OnePlusOSS) | Google, OnePlus | kernel source and prebuilt toolchains |
 
 If something here is credited wrongly or is missing, open an issue.
@@ -131,7 +152,7 @@ Built and maintained by [@mansur54321](https://github.com/mansur54321).
 
 ## License
 
-The scripts in this repository are under [GPL-3.0](./LICENSE). The patches in `scripts/` change Linux kernel files and are GPL-2.0, like the kernel. Everything the build downloads keeps its own license.
+The scripts in this repository are under [GPL-3.0](./LICENSE). The patches in `lib/host-fixes/` change Linux kernel files and are GPL-2.0, like the kernel. Everything the build downloads keeps its own license.
 
 ## Disclaimer
 
