@@ -41,7 +41,9 @@ jobs:
           cd oplus/devices
           shopt -s nullglob
           names=()
-          for pattern in ${SELECTION//,/ }; do
+          # read, not an unquoted expansion: the patterns must reach the loop unexpanded.
+          read -ra patterns <<<"${SELECTION//,/ }"
+          for pattern in "${patterns[@]}"; do
             [ "$pattern" != all ] || pattern='*'
             [[ "$pattern" =~ ^[A-Za-z0-9._*?-]+$ ]] || { echo "::error::bad device pattern: $pattern"; exit 1; }
             matches=( $pattern.conf )
