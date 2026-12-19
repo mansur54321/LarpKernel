@@ -7,11 +7,6 @@ out/
 build.log
 *.log
 
-# External upstream repos cloned during build
-kernel_patches/
-susfs4ksu/
-gki-ci/
-
 # Signing keys, backups, and sensitive device files
 keys/
 *.pem

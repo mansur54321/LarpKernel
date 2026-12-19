@@ -4,8 +4,9 @@ set -euo pipefail
 # LarpKernel local GKI 2.0 builder for OnePlus 12 (SM8650 / pineapple)
 # Target: ColorOS 17 / A17 android14-6.1.157 (CPH2581_17.0.0.100(EX01))
 # Source base: OnePlusOSS/android_kernel_common_oneplus_sm8650 (oneplus/sm8650_b_16.0.0_oneplus_13r @ 7a7ae28e84)
-# Stack: KernelSU-Next (dev @ 8d5f83e6, v33764, uapi 7) + SUSFS v2.4.0 (fda3dab6) + WildKernels main patches
-# Note: Droidspaces (CONFIG_DEVTMPFS/CONFIG_POSIX_MQUEUE) disabled for Play Integrity compatibility;
+# Stack: KernelSU-Next (dev @ 8d5f83e6, v33764, uapi 7) + SUSFS v2.4.0 (fda3dab6) + WildKernels patches (14baf6a7)
+# Note: no Droidspaces options are added (CONFIG_DEVTMPFS, CONFIG_SYSVIPC, CONFIG_PID_NS and CONFIG_USER_NS stay
+#       off as in the stock GKI config) for Play Integrity compatibility;
 #       native stock LOCALVERSION (-android14-11-o-g3d5d51510424) baked in.
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -15,9 +16,11 @@ OUT_DIR="$ROOT_DIR/dist"
 KERNEL_PLATFORM_DIR="$WORK_DIR/kernel_platform"
 COMMON_DIR="$KERNEL_PLATFORM_DIR/common"
 AK3_DIR="$WORK_DIR/AnyKernel3"
-KERNEL_PATCHES_DIR="$ROOT_DIR/kernel_patches"
-SUSFS_DIR="$ROOT_DIR/susfs4ksu"
-COMPAT_PY="$ROOT_DIR/scripts/apply_kernel_compat.py"
+KERNEL_PATCHES_DIR="$CACHE_DIR/kernel_patches"
+SUSFS_DIR="$CACHE_DIR/susfs4ksu"
+
+# shellcheck source=../lib/common.sh
+source "$ROOT_DIR/../lib/common.sh"
 
 OP_MODEL="OP12"
 OP_SOC="pineapple"
@@ -27,10 +30,27 @@ OP_LTO="thin"
 OPTIMIZE_LEVEL="O2"
 MLGO="true"
 
+# Pinned inputs. A git input is a full commit SHA, a downloaded file carries its SHA-256.
+# To move to a newer upstream, change the pin here or pass it in the environment.
+COMMON_COMMIT="${COMMON_COMMIT:-7a7ae28e849b0f9b42b8b6fc26feebe1864bf7ac}"
+MODULES_COMMIT="${MODULES_COMMIT:-dda73f7205501c09f7d0f48fd5f6d7f4b2220ca7}"
 KSUN_COMMIT="${KSUN_COMMIT:-8d5f83e6ec4edc1315d84340afe5c34d801cf0f6}"
 SUSFS_COMMIT="${SUSFS_COMMIT:-fda3dab6d5a65fbd7e883760d49c311bdf8313d9}"
-COMMON_COMMIT="${COMMON_COMMIT:-7a7ae28e84}"
-MODULES_COMMIT="${MODULES_COMMIT:-dda73f7205501c09f7d0f48fd5f6d7f4b2220ca7}"
+KERNEL_PATCHES_COMMIT="${KERNEL_PATCHES_COMMIT:-14baf6a7b405cb60405cbbed4dfa6909003cca33}"
+BBG_COMMIT="${BBG_COMMIT:-48d9fdea643bcb41d204541400e9d8656b97a54f}"
+
+TOOLCHAIN_URL="https://github.com/WildKernels/OnePlus_KernelSU_SUSFS/releases/download/toolchain-cache"
+AK3_TAR="AnyKernel3-0b46673ae91aee8d60bd6ee257b4d56d3f6a0114.tar.gz"
+AK3_SHA256="b8889b6391633ecbf873d560915c5c7f93a77ca6a3ce6743f4054e85f27bebd9"
+BUILD_TOOLS_TAR="build-tools-d153b7ab4a4956198957e258d4f370e875c53059.tar.gz"
+BUILD_TOOLS_SHA256="5a9fdb6d44fb037b15eba33582cf4a41ce8175f1e4420403b1d5efc22360e3d6"
+CLANG_TAR="clang-28b975ada54f8610ed531a6b57253aed10e7c87d.tar.gz"
+CLANG_SHA256="bbda75a1e2a7f8122df1c46fe92f4394d7c9f4d7f87449b025aaa1a2a40c4744"
+
+# SUSFS source-compat rules from the WildKernels OnePlus CI, taken at a fixed commit.
+COMPAT_COMMIT="1376511c6e027cc389e8f0469fb942c9746d9802"
+COMPAT_SHA256="47dc7dffed52dd6ccb3eb1b0f9b540a710ca0442285ec2f06fe1fd17618bc7b5"
+COMPAT_PY="$CACHE_DIR/apply_kernel_compat-${COMPAT_COMMIT:0:12}.py"
 
 BLACKLIST_MODULES="kernelsu,oplus_security_guard,oplus_qr_scan,oplus_score,oplus_vip_task,oplus_dns_cache,oplus_network_linkpower_module,oplus_data_module,oplus_secure_harden,oplus_security_keventupload,oplus_secure_guard_new,oplus_secure_guard,coresight_tpda,coresight_tgu,coresight_trace_noc,coresight_cti,coresight_qmi,coresight_dummy,coresight_remote_etm,coresight_tpdm,coresight_uetm,coresight_stm,coresight_tmc_sec,f_fs_ipc_log,qcom_iommu_debug,qti_battery_debug,rdbg,stm_heartbeat,stm_p_ost,stm_core,stm_ftrace,stm_console,spmi_pmic_arb_debug,oplus_network_tuning,oplus_networks_tuning"
 
@@ -49,37 +69,39 @@ done
 mkdir -p "$CACHE_DIR" "$OUT_DIR"
 
 ensure_sources() {
-  local tc_base="https://github.com/WildKernels/OnePlus_KernelSU_SUSFS/releases/download/toolchain-cache"
-  [ -f "$CACHE_DIR/AnyKernel3.tar.gz" ] || curl -fL --retry 3 -o "$CACHE_DIR/AnyKernel3.tar.gz" "$tc_base/AnyKernel3-0b46673ae91aee8d60bd6ee257b4d56d3f6a0114.tar.gz"
-  [ -f "$CACHE_DIR/build-tools.tar.gz" ] || curl -fL --retry 3 -o "$CACHE_DIR/build-tools.tar.gz" "$tc_base/build-tools-d153b7ab4a4956198957e258d4f370e875c53059.tar.gz"
-  [ -f "$CACHE_DIR/clang.tar.gz" ] || curl -fL --retry 3 -o "$CACHE_DIR/clang.tar.gz" "$tc_base/clang-28b975ada54f8610ed531a6b57253aed10e7c87d.tar.gz"
-  [ -f "$CACHE_DIR/common-6.1.157.tar.gz" ] || curl -fL --retry 3 -o "$CACHE_DIR/common-6.1.157.tar.gz" "https://github.com/OnePlusOSS/android_kernel_common_oneplus_sm8650/archive/${COMMON_COMMIT}.tar.gz"
-  [ -f "$CACHE_DIR/modules-6.1.157.tar.gz" ] || curl -fL --retry 3 -o "$CACHE_DIR/modules-6.1.157.tar.gz" "https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_sm8650/archive/${MODULES_COMMIT}.tar.gz"
-  [ -d "$KERNEL_PATCHES_DIR/.git" ] || git clone --depth=1 --branch main https://github.com/WildKernels/kernel_patches.git "$KERNEL_PATCHES_DIR"
-  if [ ! -d "$SUSFS_DIR/.git" ]; then
-    git clone --depth=30 --branch gki-android14-6.1 https://gitlab.com/simonpunk/susfs4ksu.git "$SUSFS_DIR"
-  fi
-  git -C "$SUSFS_DIR" checkout -q "$SUSFS_COMMIT"
+  require_tools git curl tar patch python3 zip sha256sum
+
+  fetch_verified "$TOOLCHAIN_URL/$AK3_TAR" "$CACHE_DIR/$AK3_TAR" "$AK3_SHA256"
+  fetch_verified "$TOOLCHAIN_URL/$BUILD_TOOLS_TAR" "$CACHE_DIR/$BUILD_TOOLS_TAR" "$BUILD_TOOLS_SHA256"
+  fetch_verified "$TOOLCHAIN_URL/$CLANG_TAR" "$CACHE_DIR/$CLANG_TAR" "$CLANG_SHA256"
+  fetch_verified "https://raw.githubusercontent.com/WildKernels/OnePlus_KernelSU_SUSFS/$COMPAT_COMMIT/scripts/kernel_fix_patches/apply_kernel_compat.py" "$COMPAT_PY" "$COMPAT_SHA256"
+
+  git_fetch_pin https://github.com/OnePlusOSS/android_kernel_common_oneplus_sm8650 "$CACHE_DIR/kernel-common" "$COMMON_COMMIT" --depth=1
+  git_fetch_pin https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_sm8650 "$CACHE_DIR/kernel-modules" "$MODULES_COMMIT" --depth=1
+  git_pin https://github.com/WildKernels/kernel_patches "$KERNEL_PATCHES_DIR" "$KERNEL_PATCHES_COMMIT" --depth=1
+  git_pin https://gitlab.com/simonpunk/susfs4ksu.git "$SUSFS_DIR" "$SUSFS_COMMIT" --depth=1
+  git_clone_pin https://github.com/KernelSU-Next/KernelSU-Next "$CACHE_DIR/KernelSU-Next" "$KSUN_COMMIT"
+  git_clone_pin https://github.com/vc-teahouse/Baseband-guard "$CACHE_DIR/Baseband-guard" "$BBG_COMMIT"
 
   if [ "$FRESH_TREE" = true ] || [ ! -f "$COMMON_DIR/Makefile" ]; then
     echo "[*] Extracting clean kernel common + modules/devicetree + AnyKernel3..."
     rm -rf "$COMMON_DIR" "$AK3_DIR" "$WORK_DIR/vendor" "$KERNEL_PLATFORM_DIR/KernelSU-Next" "$KERNEL_PLATFORM_DIR/Baseband-guard"
     mkdir -p "$COMMON_DIR" "$AK3_DIR"
-    tar -xzf "$CACHE_DIR/common-6.1.157.tar.gz" -C "$COMMON_DIR" --strip-components=1 --no-same-owner
-    tar -xzf "$CACHE_DIR/modules-6.1.157.tar.gz" -C "$WORK_DIR" --strip-components=1 --no-same-owner
-    tar -xzf "$CACHE_DIR/AnyKernel3.tar.gz" -C "$AK3_DIR" --strip-components=1 --no-same-owner
+    git_export "$CACHE_DIR/kernel-common" "$COMMON_COMMIT" "$COMMON_DIR"
+    git_export "$CACHE_DIR/kernel-modules" "$MODULES_COMMIT" "$WORK_DIR"
+    tar -xzf "$CACHE_DIR/$AK3_TAR" -C "$AK3_DIR" --strip-components=1 --no-same-owner
   elif [ ! -d "$WORK_DIR/vendor/oplus" ]; then
-    tar -xzf "$CACHE_DIR/modules-6.1.157.tar.gz" -C "$WORK_DIR" --strip-components=1 --no-same-owner
+    git_export "$CACHE_DIR/kernel-modules" "$MODULES_COMMIT" "$WORK_DIR"
   fi
 
   if [ ! -x "$KERNEL_PLATFORM_DIR/prebuilts/clang/host/linux-x86/clang-r487747c/bin/clang" ]; then
     mkdir -p "$KERNEL_PLATFORM_DIR/prebuilts/clang/host/linux-x86"
-    tar -xzf "$CACHE_DIR/clang.tar.gz" -C "$KERNEL_PLATFORM_DIR/prebuilts/clang/host/linux-x86" --strip-components=1 --no-same-owner
+    tar -xzf "$CACHE_DIR/$CLANG_TAR" -C "$KERNEL_PLATFORM_DIR/prebuilts/clang/host/linux-x86" --strip-components=1 --no-same-owner
   fi
 
   if [ ! -x "$KERNEL_PLATFORM_DIR/prebuilts/kernel-build-tools/linux-x86/bin/pahole" ]; then
     mkdir -p "$KERNEL_PLATFORM_DIR/prebuilts/kernel-build-tools"
-    tar -xzf "$CACHE_DIR/build-tools.tar.gz" -C "$KERNEL_PLATFORM_DIR/prebuilts/kernel-build-tools" --strip-components=1 --no-same-owner
+    tar -xzf "$CACHE_DIR/$BUILD_TOOLS_TAR" -C "$KERNEL_PLATFORM_DIR/prebuilts/kernel-build-tools" --strip-components=1 --no-same-owner
   fi
 }
 
@@ -105,10 +127,9 @@ apply_patches() {
 
   echo "[3/12] Integrating KernelSU-Next @ $KSUN_COMMIT..."
   cd "$KERNEL_PLATFORM_DIR"
-  if [ ! -d "$KERNEL_PLATFORM_DIR/KernelSU-Next/.git" ]; then
-    git clone https://github.com/KernelSU-Next/KernelSU-Next.git "$KERNEL_PLATFORM_DIR/KernelSU-Next"
-  fi
-  git -C "$KERNEL_PLATFORM_DIR/KernelSU-Next" checkout -f "$KSUN_COMMIT"
+  rm -rf "$KERNEL_PLATFORM_DIR/KernelSU-Next"
+  cp -a "$CACHE_DIR/KernelSU-Next" "$KERNEL_PLATFORM_DIR/KernelSU-Next"
+  git -C "$KERNEL_PLATFORM_DIR/KernelSU-Next" checkout -q -f --detach "$KSUN_COMMIT"
   git -C "$KERNEL_PLATFORM_DIR/KernelSU-Next" clean -fd
   git -C "$KERNEL_PLATFORM_DIR/KernelSU-Next" submodule update --init --recursive
 
@@ -163,7 +184,7 @@ EOF
   rm -f "$COMPAT_STATE"
   python3 "$COMPAT_PY" --stage 1 --root "$COMMON_DIR" --kmi "${ANDROID_VER}-${KERNEL_VER}" --sublevel "$SUBLEVEL" --soc "$OP_SOC" --state "$COMPAT_STATE"
 
-  find . -name "*.rej" -o -name "*.orig" -delete
+  find . \( -name "*.rej" -o -name "*.orig" \) -delete
   MAIN_PATCH="$SUSFS_DIR/kernel_patches/50_add_susfs_in_${SUSFS_KERNEL_BRANCH}.patch"
   patch --forward --batch --no-backup-if-mismatch -p1 < "$MAIN_PATCH"
 
@@ -193,11 +214,12 @@ CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER=y
 CONFIG_KSU_SUSFS_SUS_SU=n
 EOF
 
-  echo "[5/12] Adding Baseband-guard (BBG)..."
-  cd "$KERNEL_PLATFORM_DIR"
-  curl -fsSL https://github.com/vc-teahouse/Baseband-guard/raw/main/setup.sh | bash -s main
+  echo "[5/12] Adding Baseband-guard (BBG) @ ${BBG_COMMIT:0:8}..."
+  rm -rf "$KERNEL_PLATFORM_DIR/Baseband-guard"
+  cp -a "$CACHE_DIR/Baseband-guard" "$KERNEL_PLATFORM_DIR/Baseband-guard"
+  git -C "$KERNEL_PLATFORM_DIR/Baseband-guard" checkout -q -f --detach "$BBG_COMMIT"
+  integrate_bbg "$KERNEL_PLATFORM_DIR/Baseband-guard" "$COMMON_DIR"
   echo "CONFIG_BBG=y" >> "$COMMON_DIR/arch/arm64/configs/gki_defconfig"
-  sed -i '/^config LSM$/,/^help$/{ /^[[:space:]]*default/ { /baseband_guard/! s/selinux/selinux,baseband_guard/ } }' "$COMMON_DIR/security/Kconfig"
 
   echo "[6/12] Applying module_overlay + SDP 900mA..."
   cd "$COMMON_DIR"
@@ -286,7 +308,7 @@ CONFIG_IP6_NF_NAT=y
 CONFIG_IP6_NF_TARGET_MASQUERADE=y
 EOF
 
-  echo "[10/12] Configuring netfilter/compiler options (Droidspaces DEVTMPFS/POSIX_MQUEUE kept off for Play Integrity)..."
+  echo "[10/12] Configuring netfilter/compiler options (no Droidspaces options: DEVTMPFS/SYSVIPC/PID_NS/USER_NS stay off for Play Integrity)..."
   cat >> "$COMMON_DIR/arch/arm64/configs/gki_defconfig" <<EOF
 CONFIG_IP_NF_TARGET_REJECT=y
 CONFIG_IP6_NF_TARGET_REJECT=y
@@ -301,6 +323,14 @@ EOF
 
   echo "[11/12] Applying fake_config.patch + debloat blacklist + host glibc 2.44/OpenSSL 4 fixes..."
   patch -p1 --forward < "$KERNEL_PATCHES_DIR/common/fake_config.patch"
+  # Optional: with stock/config.gz present, /proc/config.gz shows the stock config
+  # instead of this build's own one (which lists CONFIG_KSU, CONFIG_KSU_SUSFS, ...).
+  if [ -f "$ROOT_DIR/stock/config.gz" ]; then
+    echo "  -> Embedding stock/config.gz as /proc/config.gz"
+    gzip -dc "$ROOT_DIR/stock/config.gz" > "$COMMON_DIR/arch/arm64/configs/stock_defconfig"
+    sed -i 's|^\$(obj)/config_data: .* FORCE$|$(obj)/config_data: arch/arm64/configs/stock_defconfig FORCE|' "$COMMON_DIR/kernel/Makefile"
+    grep -qF 'config_data: arch/arm64/configs/stock_defconfig FORCE' "$COMMON_DIR/kernel/Makefile"
+  fi
   echo "CONFIG_DEBLOAT_VENDOR_MODULES=\"${BLACKLIST_MODULES}\"" >> "$COMMON_DIR/arch/arm64/configs/gki_defconfig"
   patch -p1 --forward < "$KERNEL_PATCHES_DIR/common/vendor_modules/0001-Support-conditional-vendor-modules-blacklisting-6.1-and-above.patch"
   patch -p1 --forward < "$ROOT_DIR/scripts/host-libbpf-const.patch"
@@ -345,7 +375,9 @@ build_kernel() {
   export KBUILD_BUILD_USER="build-user"
   export KBUILD_BUILD_HOST="build-host"
   export KBUILD_BUILD_VERSION=1
-  export KBUILD_BUILD_TIMESTAMP="$(date -u)"
+  # Fixed, so that two builds of the same pins report the same `uname -v`.
+  # Set it to the timestamp of the stock boot image for full parity with stock.
+  export KBUILD_BUILD_TIMESTAMP="${KBUILD_BUILD_TIMESTAMP:-Thu Dec 17 22:15:18 UTC 2026}"
   export PYTHONWARNINGS="ignore:invalid escape sequence"
 
   cat > "$COMMON_DIR/ld-wrapper" <<'WRAP'
@@ -398,7 +430,7 @@ WRAP
   scripts/config --file "$out/.config" -e CC_OPTIMIZE_FOR_PERFORMANCE -d CC_OPTIMIZE_FOR_PERFORMANCE_O3
   scripts/config --file "$out/.config" -e LTO_CLANG -d LTO_CLANG_NONE -d LTO_CLANG_THIN -d LTO_CLANG_FULL
   scripts/config --file "$out/.config" -e LTO_CLANG_THIN
-  # Match stock CPH2581_16.0.10.601: keep task_struct+0xe20 (KABI slot 3) zeroed/NULL
+  # Match stock (audit_image.py checks this offset against CPH2581_17.0.0.100): keep task_struct+0xe20 (KABI slot 3) zeroed/NULL
   # so oplus_bsp_sched_assist.ko's cbz guards at [task, #0xe20] never dereference sched_prop.
   scripts/config --file "$out/.config" -d SLIM_SCHED -d SCHED_CLASS_EXT
 

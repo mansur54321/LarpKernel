@@ -5,24 +5,54 @@ set -euo pipefail
 # Target: RMX3770_15.0.0.1910(CN01) — stock 6.6.118-android15-8-o-ga031df45165f-4k
 # Source base: AOSP kernel/common android15-6.6-2026-01 (6.6.118) + Clang 18.0.0 r510928
 # Stack: KernelSU-Next (pershoot/dev-susfs) + SUSFS v2.4.0 + BBG + BBRv3 + NTSync
-#        + DroidSpaces (KMI-safe, no CFS_BANDWIDTH) + Unicode Fix + WildKernels Opts
+#        + DroidSpaces (KMI-safe, no CFS_BANDWIDTH; DROIDSPACES=0 leaves it out) + Unicode Fix + WildKernels Opts
 #        + Stock /proc/config.gz spoof + hide_adb_jdwp_sockets
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORK_DIR="$ROOT_DIR/work"
 CACHE_DIR="$ROOT_DIR/cache"
 OUT_DIR="$ROOT_DIR/dist"
+STOCK_DIR="$ROOT_DIR/stock"
 COMMON_DIR="$WORK_DIR/common"
 AK3_DIR="$WORK_DIR/AnyKernel3"
-CLANG_DIR="$WORK_DIR/clang-r510928"
-KBT_DIR="$WORK_DIR/kernel-build-tools"
-KERNEL_PATCHES_DIR="$ROOT_DIR/kernel_patches"
-GKI_CI_DIR="$ROOT_DIR/gki-ci"
-SUSFS_DIR="$ROOT_DIR/susfs4ksu"
+CLANG_DIR="$CACHE_DIR/clang/clang-r510928"
+KBT_DIR="$CACHE_DIR/kernel-build-tools"
+KERNEL_PATCHES_DIR="$CACHE_DIR/kernel_patches"
+GKI_CI_DIR="$CACHE_DIR/gki-ci"
+SUSFS_DIR="$CACHE_DIR/susfs4ksu"
+
+# shellcheck source=../lib/common.sh
+source "$ROOT_DIR/../lib/common.sh"
 
 DEVICE_TAG="RMX3770"
 OS_TAG="A15"
-BRAND_UNAME="WILD"
+
+# Stock `uname -r` is 6.6.118-android15-8-o-ga031df45165f-4k; the build reports the same string.
+UNAME_SUFFIX="${UNAME_SUFFIX:-o-ga031df45165f}"
+
+# DroidSpaces needs DEVTMPFS, SYSVIPC and PID/USER/IPC namespaces, which the stock kernel
+# does not have and which show up in /proc/filesystems. DROIDSPACES=0 builds without them.
+DROIDSPACES="${DROIDSPACES:-1}"
+
+# Pinned inputs. A git input is a full commit SHA, a downloaded file carries its SHA-256.
+# To move to a newer upstream, change the pin here or pass it in the environment.
+COMMON_COMMIT="${COMMON_COMMIT:-24d9792f8383eced99833d0808cadb4b48592201}"                 # AOSP kernel/common, android15-6.6-2026-01
+CLANG_COMMIT="${CLANG_COMMIT:-62dc563017359bca29c4a08f5f27d8ecae763462}"                   # AOSP prebuilts/clang, main-kernel-build-2024
+KBT_COMMIT="${KBT_COMMIT:-b46264b70e3cdf70d08c9ae2df6ea3002b242ebc}"                       # AOSP kernel/prebuilts/build-tools, main-kernel-build-2024
+KSUN_COMMIT="${KSUN_COMMIT:-1751afeabd88ff811e0ab0f32e475e1dff342a82}"                     # pershoot/KernelSU-Next, dev-susfs
+SUSFS_COMMIT="${SUSFS_COMMIT:-d04eb3aea3afe4e56863b5e6d4cdc25eca935e3e}"                   # susfs4ksu, gki-android15-6.6
+KERNEL_PATCHES_COMMIT="${KERNEL_PATCHES_COMMIT:-14baf6a7b405cb60405cbbed4dfa6909003cca33}" # WildKernels/kernel_patches
+GKI_CI_COMMIT="${GKI_CI_COMMIT:-e09f64b32b5e3cce57aa939e7c8c3b5583ed33dd}"                 # WildKernels/GKI_KernelSU_SUSFS
+BBG_COMMIT="${BBG_COMMIT:-48d9fdea643bcb41d204541400e9d8656b97a54f}"                       # vc-teahouse/Baseband-guard
+
+AK3_TAR="AnyKernel3-0b46673ae91aee8d60bd6ee257b4d56d3f6a0114.tar.gz"
+AK3_URL="https://github.com/WildKernels/OnePlus_KernelSU_SUSFS/releases/download/toolchain-cache/$AK3_TAR"
+AK3_SHA256="b8889b6391633ecbf873d560915c5c7f93a77ca6a3ce6743f4054e85f27bebd9"
+
+DROIDSPACES_COMMIT="4106757e0f722fd9afa888808ec91f4ff855e515"
+DROIDSPACES_PATCH_URL="https://raw.githubusercontent.com/ravindu644/Droidspaces-OSS/$DROIDSPACES_COMMIT/Documentation/resources/kernel-patches/GKI/below-kernel-6.12/001.GKI-below-6.12-fix_sysvipc_kabi_6_7_8.patch"
+DROIDSPACES_PATCH_SHA256="47fc945b2d73d9737d56c0f1c3a74cda0a95c30f9dc1b1abe546fa48940c4460"
+DROIDSPACES_PATCH="$CACHE_DIR/droidspaces-sysvipc-kabi-${DROIDSPACES_COMMIT:0:12}.patch"
 
 PATCH_ONLY=false
 COMPILE_ONLY=false
@@ -36,36 +66,41 @@ for arg in "$@"; do
   esac
 done
 
-mkdir -p "$WORK_DIR" "$OUT_DIR"
+mkdir -p "$WORK_DIR" "$CACHE_DIR" "$OUT_DIR"
 
-extract_sources() {
-  for req in clang-r510928.tar.gz common-android15-6.6-2026-01.tar.gz AnyKernel3.tar.gz build-tools.tar.gz; do
-    if [ ! -f "$CACHE_DIR/$req" ]; then
-      echo "ERROR: Missing $CACHE_DIR/$req" >&2
-      exit 1
-    fi
+# The stock files come from the phone and cannot be downloaded. Asking for them
+# here stops a build that would otherwise fail in the audit after the compile.
+check_stock_files() {
+  local sub missing=()
+  [ -f "$STOCK_DIR/config.gz" ] || missing+=("stock/config.gz")
+  [ -f "$STOCK_DIR/btf_vmlinux" ] || missing+=("stock/btf_vmlinux")
+  for sub in vendor_boot vendor_dlkm system_dlkm; do
+    [ -d "$STOCK_DIR/modules/$sub" ] || missing+=("stock/modules/$sub/")
   done
+  [ "${#missing[@]}" -eq 0 ] || die "missing stock files: ${missing[*]} (see README.md, \"Stock files\")"
+}
 
-  if [ ! -x "$CLANG_DIR/bin/clang" ]; then
-    echo "[*] Extracting Android Clang 18.0.0 r510928..."
-    rm -rf "$CLANG_DIR"
-    mkdir -p "$CLANG_DIR"
-    tar -xzf "$CACHE_DIR/clang-r510928.tar.gz" -C "$CLANG_DIR" --no-same-owner
+ensure_sources() {
+  fetch_verified "$AK3_URL" "$CACHE_DIR/$AK3_TAR" "$AK3_SHA256"
+  if [ "$DROIDSPACES" = 1 ]; then
+    fetch_verified "$DROIDSPACES_PATCH_URL" "$DROIDSPACES_PATCH" "$DROIDSPACES_PATCH_SHA256"
   fi
 
-  if [ ! -x "$KBT_DIR/linux-x86/bin/pahole" ]; then
-    echo "[*] Extracting kernel-build-tools..."
-    rm -rf "$KBT_DIR"
-    mkdir -p "$KBT_DIR"
-    tar -xzf "$CACHE_DIR/build-tools.tar.gz" -C "$KBT_DIR" --strip-components=1 --no-same-owner
-  fi
+  git_fetch_pin https://android.googlesource.com/kernel/common "$CACHE_DIR/kernel-common" "$COMMON_COMMIT" --depth=1
+  git_pin_sparse https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86 "$CACHE_DIR/clang" "$CLANG_COMMIT" clang-r510928
+  git_pin_sparse https://android.googlesource.com/kernel/prebuilts/build-tools "$KBT_DIR" "$KBT_COMMIT" linux-x86
+  git_pin https://github.com/WildKernels/kernel_patches "$KERNEL_PATCHES_DIR" "$KERNEL_PATCHES_COMMIT" --depth=1
+  git_pin https://github.com/WildKernels/GKI_KernelSU_SUSFS "$GKI_CI_DIR" "$GKI_CI_COMMIT" --depth=1
+  git_pin https://gitlab.com/simonpunk/susfs4ksu.git "$SUSFS_DIR" "$SUSFS_COMMIT" --depth=1
+  git_clone_pin https://github.com/pershoot/KernelSU-Next "$CACHE_DIR/KernelSU-Next" "$KSUN_COMMIT"
+  git_clone_pin https://github.com/vc-teahouse/Baseband-guard.git "$CACHE_DIR/Baseband-guard" "$BBG_COMMIT"
 
   if [ "$FRESH_TREE" = true ] || [ ! -f "$COMMON_DIR/Makefile" ]; then
     echo "[*] Extracting clean AOSP android15-6.6-2026-01 kernel tree + AnyKernel3..."
     rm -rf "$COMMON_DIR" "$AK3_DIR" "$WORK_DIR/KernelSU-Next" "$WORK_DIR/Baseband-guard"
     mkdir -p "$COMMON_DIR" "$AK3_DIR"
-    tar -xzf "$CACHE_DIR/common-android15-6.6-2026-01.tar.gz" -C "$COMMON_DIR" --no-same-owner
-    tar -xzf "$CACHE_DIR/AnyKernel3.tar.gz" -C "$AK3_DIR" --strip-components=1 --no-same-owner
+    git_export "$CACHE_DIR/kernel-common" "$COMMON_COMMIT" "$COMMON_DIR"
+    tar -xzf "$CACHE_DIR/$AK3_TAR" -C "$AK3_DIR" --strip-components=1 --no-same-owner
   fi
 }
 
@@ -100,6 +135,7 @@ apply_patches() {
   rm -rf "$WORK_DIR/KernelSU-Next" "$COMMON_DIR/drivers/kernelsu"
   cp -a "$CACHE_DIR/KernelSU-Next" "$WORK_DIR/KernelSU-Next"
   cd "$WORK_DIR/KernelSU-Next"
+  git checkout -q -f --detach "$KSUN_COMMIT"
   BASE_COMMIT="$(git merge-base HEAD refs/remotes/origin/dev 2>/dev/null || git rev-parse HEAD)"
   KSU_COUNT="$(git rev-list --count "$BASE_COMMIT")"
   KSU_TAG="$(git describe --tags --abbrev=0 "$BASE_COMMIT" 2>/dev/null || echo v3.x)"
@@ -164,10 +200,8 @@ EOF
   echo "[5/11] Integrating Baseband-guard (BBG)..."
   rm -rf "$WORK_DIR/Baseband-guard" "$COMMON_DIR/security/baseband-guard"
   cp -a "$CACHE_DIR/Baseband-guard" "$WORK_DIR/Baseband-guard"
-  ln -sf "$(realpath --relative-to="$COMMON_DIR/security" "$WORK_DIR/Baseband-guard")" "$COMMON_DIR/security/baseband-guard"
-  grep -q 'baseband-guard' "$COMMON_DIR/security/Makefile" || printf '\nobj-$(CONFIG_BBG) += baseband-guard/\n' >> "$COMMON_DIR/security/Makefile"
-  grep -q 'security/baseband-guard/Kconfig' "$COMMON_DIR/security/Kconfig" || sed -i '/^endmenu$/i source "security/baseband-guard/Kconfig"' "$COMMON_DIR/security/Kconfig"
-  sed -i '/^config LSM$/,/^help$/{ /^[[:space:]]*default/ { /baseband_guard/! s/selinux/selinux,baseband_guard/ } }' "$COMMON_DIR/security/Kconfig"
+  git -C "$WORK_DIR/Baseband-guard" checkout -q -f --detach "$BBG_COMMIT"
+  integrate_bbg "$WORK_DIR/Baseband-guard" "$COMMON_DIR"
 
   echo "[6/11] Applying BBRv3 + NTSync + Unicode Fix..."
   cd "$COMMON_DIR"
@@ -176,8 +210,12 @@ EOF
   patch -p1 --forward < "$KERNEL_PATCHES_DIR/common/ntsync/ntsync_base.patch"
   patch -p1 --forward < "$KERNEL_PATCHES_DIR/common/unicode_bypass_fix_6.1+.patch"
 
-  echo "[7/11] Applying DroidSpaces SYSVIPC KABI patch (preserves task_struct ABI)..."
-  patch -p1 --forward < "$CACHE_DIR/Droidspaces-OSS/Documentation/resources/kernel-patches/GKI/below-kernel-6.12/001.GKI-below-6.12-fix_sysvipc_kabi_6_7_8.patch"
+  if [ "$DROIDSPACES" = 1 ]; then
+    echo "[7/11] Applying DroidSpaces SYSVIPC KABI patch (preserves task_struct ABI)..."
+    patch -p1 --forward < "$DROIDSPACES_PATCH"
+  else
+    echo "[7/11] DROIDSPACES=0: skipping the DroidSpaces SYSVIPC KABI patch"
+  fi
 
   echo "[8/11] Applying WildKernels performance & responsiveness patches..."
   for p in \
@@ -215,7 +253,7 @@ EOF
   done
 
   echo "[9/11] Embedding REAL RMX3770 stock /proc/config.gz spoof..."
-  gzip -dc "$ROOT_DIR/stock/config.gz" > "$COMMON_DIR/arch/arm64/configs/stock_defconfig"
+  gzip -dc "$STOCK_DIR/config.gz" > "$COMMON_DIR/arch/arm64/configs/stock_defconfig"
   sed -i 's|$(obj)/config_data: $(KCONFIG_CONFIG) FORCE|$(obj)/config_data: arch/arm64/configs/stock_defconfig FORCE|' "$COMMON_DIR/kernel/Makefile"
   grep -qF 'config_data: arch/arm64/configs/stock_defconfig FORCE' "$COMMON_DIR/kernel/Makefile"
 
@@ -295,18 +333,6 @@ CONFIG_KEYS=y
 CONFIG_CIFS_XATTR=y
 CONFIG_CIFS_POSIX=y
 
-# DroidSpaces-OSS (KMI-safe: NO CONFIG_CFS_BANDWIDTH, NO CONFIG_FANOTIFY!)
-CONFIG_PID_NS=y
-CONFIG_USER_NS=y
-CONFIG_DEVTMPFS=y
-CONFIG_BINFMT_MISC=y
-CONFIG_BINFMT_SCRIPT=y
-CONFIG_BINFMT_ELF=y
-CONFIG_MACVLAN=y
-CONFIG_SYSVIPC=y
-CONFIG_POSIX_MQUEUE=y
-CONFIG_IPC_NS=y
-
 # BTF / eBPF (match stock /sys/kernel/btf/vmlinux)
 CONFIG_DEBUG_INFO_BTF=y
 CONFIG_BPF_EVENTS=y
@@ -319,6 +345,22 @@ CONFIG_BPF_SYSCALL=y
 CONFIG_CC_OPTIMIZE_FOR_PERFORMANCE=y
 CONFIG_FRAME_WARN=0
 EOF
+  if [ "$DROIDSPACES" = 1 ]; then
+    cat >> "$COMMON_DIR/arch/arm64/configs/gki_defconfig" <<'EOF'
+
+# DroidSpaces-OSS (KMI-safe: NO CONFIG_CFS_BANDWIDTH, NO CONFIG_FANOTIFY!)
+CONFIG_PID_NS=y
+CONFIG_USER_NS=y
+CONFIG_DEVTMPFS=y
+CONFIG_BINFMT_MISC=y
+CONFIG_BINFMT_SCRIPT=y
+CONFIG_BINFMT_ELF=y
+CONFIG_MACVLAN=y
+CONFIG_SYSVIPC=y
+CONFIG_POSIX_MQUEUE=y
+CONFIG_IPC_NS=y
+EOF
+  fi
 
   echo "[11/11] Verifying zero .rej files & saving build metadata..."
   REJS="$(find "$COMMON_DIR" "$WORK_DIR/KernelSU-Next" -name "*.rej")"
@@ -348,7 +390,10 @@ build_kernel() {
   export LLVM=1 LLVM_IAS=1
   export ARCH=arm64 SUBARCH=arm64
   export CROSS_COMPILE=aarch64-linux-gnu-
-  export PAHOLE="/bin/pahole"
+  # The kernel Makefile sets PAHOLE itself and ignores the environment, so it goes on
+  # every make command line. This is pahole 1.25 from the pinned AOSP build tools,
+  # the version the stock kernel was built with (CONFIG_PAHOLE_VERSION=125).
+  local pahole="$KBT_DIR/linux-x86/bin/pahole"
   export LD=ld.lld HOSTLD=ld.lld AR=llvm-ar NM=llvm-nm
   export OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip
   export CC=clang CXX=clang++ HOSTCC=clang HOSTCXX=clang++
@@ -384,10 +429,10 @@ WRAP
   SUSVER="$(sed -n '5p' "$WORK_DIR/${DEVICE_TAG}_${OS_TAG}.txt")"
   KMI_GEN="$(sed -n '6p' "$WORK_DIR/${DEVICE_TAG}_${OS_TAG}.txt")"
 
-  make LD="$COMMON_DIR/ld-wrapper" HOSTLD="$COMMON_DIR/ld-wrapper" O="$out" gki_defconfig
+  make LD="$COMMON_DIR/ld-wrapper" HOSTLD="$COMMON_DIR/ld-wrapper" PAHOLE="$pahole" O="$out" gki_defconfig
 
-  # Keep exact KMI prefix -android15-8-...-4k (so vermagic & uname match GKI 6.6.118-android15-8!)
-  scripts/config --file "$out/.config" --set-str LOCALVERSION "-android15-${KMI_GEN}-${BRAND_UNAME}-4k"
+  # Same release string as stock: 6.6.118-android15-8-o-ga031df45165f-4k
+  scripts/config --file "$out/.config" --set-str LOCALVERSION "-android15-${KMI_GEN}-${UNAME_SUFFIX}-4k"
   scripts/config --file "$out/.config" -d LOCALVERSION_AUTO || true
   sed -i 's/-dirty//' scripts/setlocalversion || true
 
@@ -397,15 +442,15 @@ WRAP
   scripts/config --file "$out/.config" -e CFI_CLANG -e MODVERSIONS -e DEBUG_INFO_BTF
   scripts/config --file "$out/.config" -d CFS_BANDWIDTH -d FANOTIFY -d FANOTIFY_ACCESS_PERMISSIONS
 
-  make LD="$COMMON_DIR/ld-wrapper" HOSTLD="$COMMON_DIR/ld-wrapper" O="$out" olddefconfig
+  make LD="$COMMON_DIR/ld-wrapper" HOSTLD="$COMMON_DIR/ld-wrapper" PAHOLE="$pahole" O="$out" olddefconfig
 
   echo "[*] Verifying key config symbols before build:"
-  grep -E "^CONFIG_(KSU|KSU_SUSFS|BBG|NTSYNC|TCP_CONG_BBR3|LTO_CLANG_THIN|CFI_CLANG|MODVERSIONS|DEBUG_INFO_BTF|CFS_BANDWIDTH|FANOTIFY|LOCALVERSION)=" "$out/.config" || true
+  grep -E "^CONFIG_(KSU|KSU_SUSFS|BBG|NTSYNC|TCP_CONG_BBR3|LTO_CLANG_THIN|CFI_CLANG|MODVERSIONS|DEBUG_INFO_BTF|PAHOLE_VERSION|CFS_BANDWIDTH|FANOTIFY|LOCALVERSION)=" "$out/.config" || true
 
   echo "[*] Compiling Image + Image.gz + vmlinux + Module.symvers on $(nproc --all) threads..."
   local start_ts end_ts
   start_ts="$(date +%s)"
-  make LD="$COMMON_DIR/ld-wrapper" HOSTLD="$COMMON_DIR/ld-wrapper" -j"$(nproc --all)" O="$out" \
+  make LD="$COMMON_DIR/ld-wrapper" HOSTLD="$COMMON_DIR/ld-wrapper" PAHOLE="$pahole" -j"$(nproc --all)" O="$out" \
     KCFLAGS="$KCFLAGS" KCPPFLAGS="$KCPPFLAGS" Image Image.gz 2>&1 | tee "$ROOT_DIR/build.log"
   end_ts="$(date +%s)"
   echo "[*] Build finished in $((end_ts - start_ts))s"
@@ -422,8 +467,8 @@ WRAP
     --symvers "$sym" \
     --vmlinux "$vml" \
     --image "$img" \
-    --stock-btf "$ROOT_DIR/stock/btf_vmlinux" \
-    --modules-root "$ROOT_DIR/stock/modules"
+    --stock-btf "$STOCK_DIR/btf_vmlinux" \
+    --modules-root "$STOCK_DIR/modules"
 
   echo "[*] Packaging AnyKernel3 zip (Image.gz) & direct-flash boot.img (header v4)..."
   rm -f "$AK3_DIR/Image" "$AK3_DIR/Image.gz" "$AK3_DIR/Image.lz4"
@@ -434,7 +479,7 @@ WRAP
 
   local base_name="${DEVICE_TAG}_${OS_TAG}_${KERNEL_FULL_VER}_KSUN_${KSUVER}_SuSFS_${SUSVER}"
   local zip_name="AK3_${base_name}.zip"
-  local boot_name="boot_${base_name}.img"
+  local boot_name="boot_${base_name}_avb.img"
 
   rm -f "$OUT_DIR/$zip_name" "$OUT_DIR/$boot_name"
   zip -r9 "$OUT_DIR/$zip_name" ./* -x "*.git*" -x "README.md" >/dev/null
@@ -472,8 +517,10 @@ WRAP
   echo "============================================"
 }
 
+require_tools git curl tar gzip patch python3 zip sha256sum openssl bpftool mkbootimg
+check_stock_files
 if [ "$COMPILE_ONLY" = false ]; then
-  extract_sources
+  ensure_sources
   apply_patches
 fi
 if [ "$PATCH_ONLY" = false ]; then
