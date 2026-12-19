@@ -84,7 +84,7 @@ KSUN_DIR="$KERNEL_PLATFORM_DIR/KernelSU-Next"
 KERNEL_PATCHES_DIR="$CACHE_DIR/kernel_patches"
 SUSFS_DIR="$CACHE_DIR/susfs4ksu"
 COMPAT_PY="$CACHE_DIR/apply_kernel_compat-${COMPAT_COMMIT:0:12}.py"
-META_FILE="$WORK_DIR/${MODEL}_${OS_VERSION}.txt"
+META_FILE="$WORK_DIR/${MODEL}${OS_VERSION:+_$OS_VERSION}.txt"
 GKI_DEFCONFIG="$COMMON_DIR/arch/arm64/configs/gki_defconfig"
 
 # cache/ and work/ hold several gigabytes of data that this script can fetch again.
@@ -246,7 +246,7 @@ host_fixes() {
 
 apply_patches() {
   read_kernel_version
-  echo "[*] $DEVICE ($PLATFORM, $SOC): $KERNEL_FULL_VER, $OS_VERSION"
+  echo "[*] $DEVICE ($PLATFORM, $SOC): $KERNEL_FULL_VER${OS_VERSION:+, $OS_VERSION}"
 
   echo "[1/11] Cleaning ABI protected exports..."
   cd "$KERNEL_PLATFORM_DIR"
@@ -717,7 +717,7 @@ WRAP
         patch -p1 --forward < "$KERNEL_PATCHES_DIR/common/bbg/0001-Enable-volume-input-to-enable-bbg-efisp-patch.patch"
       fi ;;
   esac
-  local zip_name="AK3_${MODEL}_${OS_VERSION}_${KERNEL_FULL_VER}_KSUN_${KSUVER}_SuSFS_${SUSVER}.zip"
+  local zip_name="AK3_${MODEL}${OS_VERSION:+_$OS_VERSION}_${KERNEL_FULL_VER}_KSUN_${KSUVER}_SuSFS_${SUSVER}.zip"
   rm -f "$OUT_DIR/$zip_name"
   zip -r9 "$OUT_DIR/$zip_name" ./* -x "*.git*" -x "README.md" >/dev/null
 
