@@ -115,6 +115,12 @@ out += [
     '',
     f'Built by [this workflow run]({a.run_url}) from commit `{a.commit}`. Kernel source, KernelSU-Next, SUSFS and the compilers are pinned in [`oplus/`]({docs}/oplus). `SHA256SUMS` holds the checksum of every zip.',
 ]
+applied = [int(i['cve'].split()[0]) for i in infos if i.get('cve', '')[:1].isdigit()]
+if applied:
+    out += [
+        '',
+        f'[CVE fixes]({docs}/oplus/README.md#cve-fixes) from mainline went in where the source lacked them: {min(applied)} to {max(applied)} per kernel.',
+    ]
 if all(i.get('kmi') for i in infos):
     out += [
         '',

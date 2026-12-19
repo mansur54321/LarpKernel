@@ -213,6 +213,7 @@ Host tools: the same as for the OnePlus 12 build, listed in the [main README](..
 
 The steps of `build.sh`, in order:
 
+0. Security fixes from mainline for the kernel line, see [CVE fixes](#cve-fixes).
 1. KernelSU-Next from a pinned commit, wired into `drivers/` the way its `setup.sh` does it.
 2. SUSFS v2.4.0 for the KMI of the device, with the WildKernels fixes for KernelSU-Next and for the places where a OnePlus tree differs from plain GKI. On a tree where a fix hunk is rejected, the build goes on only if the file already holds what that hunk would leave there.
 3. Baseband-guard LSM. On sm8850 and sm8845 it lets `abl` and `efisp` be written, and the installer asks about that with the volume keys.
@@ -223,6 +224,14 @@ The steps of `build.sh`, in order:
 8. A `/proc/config.gz` that does not list `TCP_CONG_ADVANCED` and `IP6_NF_NAT`, and the vendor module blacklist.
 
 Kconfig drops an option whose dependencies are not met without saying so. The script stops a build whose final config has no `CONFIG_KSU` or `CONFIG_KSU_SUSFS`, or no `CONFIG_RUST` when the device file names a Rust toolchain.
+
+### CVE fixes
+
+A firmware kernel stays on its sublevel until the next OTA, and fixes that mainline already has can be missing from it. The build applies a set of backports for the kernel line before any other patch: 23 CVE fixes on the five lines together, 10 to 19 per line. The patches come from [Bouteillepleine/kernel_patches](https://github.com/Bouteillepleine/kernel_patches) at a pinned commit. Each one names the mainline commit it backports, and all of those commits were found on kernel.org on 2026-12-20. For 73 of the 87 patch files every added line is a line of the mainline commit; the rest differ where an older tree needs it, for example `del_timer_sync()` in place of `timer_delete_sync()`.
+
+For each fix the build tries the patch. If it applies, the tree lacked the fix. If it reverses cleanly, or the tree holds a line that only fixed code has, the fix is already there. A fix can also be marked as not relevant below a given sublevel. Anything else is reported as `no fit` in the build log and in the `.info` file, and the build goes on without that fix.
+
+Two fixes of the set are left out (`CVE_SKIP` in `pins.conf`): CVE-2026-99490 and CVE-2026-99491 for the Wacom tablet driver, which were rewritten by hand for the older lines.
 
 ### KMI check
 

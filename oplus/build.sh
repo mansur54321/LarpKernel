@@ -83,6 +83,7 @@ AK3_DIR="$WORK_DIR/AnyKernel3"
 KSUN_DIR="$KERNEL_PLATFORM_DIR/KernelSU-Next"
 KERNEL_PATCHES_DIR="$CACHE_DIR/kernel_patches"
 SUSFS_DIR="$CACHE_DIR/susfs4ksu"
+CVE_DIR="$CACHE_DIR/cve_patches"
 COMPAT_PY="$CACHE_DIR/apply_kernel_compat-${COMPAT_COMMIT:0:12}.py"
 META_FILE="$WORK_DIR/${MODEL}${OS_VERSION:+_$OS_VERSION}.txt"
 GKI_DEFCONFIG="$COMMON_DIR/arch/arm64/configs/gki_defconfig"
@@ -175,6 +176,7 @@ ensure_sources() {
   [ -z "$MODULES_REPO" ] || git_fetch_pin "https://github.com/OnePlusOSS/$MODULES_REPO" "$CACHE_DIR/src/$MODULES_REPO" "$MODULES_COMMIT" --depth=1
   git_pin https://github.com/WildKernels/kernel_patches "$KERNEL_PATCHES_DIR" "$KERNEL_PATCHES_COMMIT" --depth=1
   git_pin https://gitlab.com/simonpunk/susfs4ksu.git "$SUSFS_DIR" "$SUSFS_COMMIT" --depth=1
+  git_pin_sparse https://github.com/Bouteillepleine/kernel_patches "$CVE_DIR" "$CVE_PATCHES_COMMIT" common/cve
   git_clone_pin https://github.com/KernelSU-Next/KernelSU-Next "$CACHE_DIR/KernelSU-Next" "$KSUN_COMMIT"
   git_clone_pin https://github.com/vc-teahouse/Baseband-guard "$CACHE_DIR/Baseband-guard" "$BBG_COMMIT"
 
@@ -246,9 +248,61 @@ host_fixes() {
   done
 }
 
+# Security fixes from mainline for this kernel line, applied before anything else touches the tree.
+# A fix is applied when the tree lacks it. One that neither applies nor reverses is looked up in
+# the markers file of the set: the sublevel a fix starts to matter at, or a line only a fixed tree has.
+apply_cves() {
+  local dir="$CVE_DIR/common/cve/$KERNEL_VER" id f state mid mfile mkind mvalue
+  local applied=0 present=0 older=0 nofit=""
+  if [ ! -d "$dir" ]; then
+    echo "none for $KERNEL_VER" > "$WORK_DIR/cve.txt"
+    return 0
+  fi
+  echo "[*] Applying CVE backports @ ${CVE_PATCHES_COMMIT:0:12}..."
+  cd "$COMMON_DIR"
+  for id in $(find "$dir" -maxdepth 1 -name '*-CVE-*.patch' -printf '%f\n' | sed 's/\(\.v[0-9]*\)\{0,1\}\.patch$//' | sort -u); do
+    case " $CVE_SKIP " in *" ${id#*-} "*) continue ;; esac
+    state=""
+    for f in "$dir/$id".patch "$dir/$id".v*.patch; do
+      if [ -f "$f" ] && patch -p1 --forward --dry-run -s < "$f" >/dev/null 2>&1; then
+        patch -p1 --forward -s --no-backup-if-mismatch < "$f" >/dev/null
+        state=applied
+        break
+      fi
+    done
+    if [ -z "$state" ]; then
+      for f in "$dir/$id".patch "$dir/$id".v*.patch; do
+        if [ -f "$f" ] && patch -p1 --reverse --dry-run -s < "$f" >/dev/null 2>&1; then
+          state=present
+          break
+        fi
+      done
+    fi
+    if [ -z "$state" ] && [ -f "$dir/markers" ]; then
+      while IFS='|' read -r mid mfile mkind mvalue; do
+        [ "$mid" = "$id" ] || continue
+        case "$mkind" in
+          minsub) [ "$SUBLEVEL" -ge "$mvalue" ] || state=older ;;
+          fixed) ! grep -qP -- "$mvalue" "$mfile" 2>/dev/null || state=present ;;
+        esac
+      done < <(grep -v '^#' "$dir/markers")
+    fi
+    case "$state" in
+      applied) applied=$((applied + 1)) ;;
+      present) present=$((present + 1)) ;;
+      older) older=$((older + 1)) ;;
+      *) nofit="$nofit ${id#*-}" ;;
+    esac
+    echo "  -> ${id#*-}: ${state:-does not fit this tree}"
+  done
+  echo "$applied applied, $present already in the source, $older not for this sublevel${nofit:+, no fit:$nofit}" > "$WORK_DIR/cve.txt"
+  echo "  -> $(cat "$WORK_DIR/cve.txt")"
+}
+
 apply_patches() {
   read_kernel_version
   echo "[*] $DEVICE ($PLATFORM, $SOC): $KERNEL_FULL_VER${OS_VERSION:+, $OS_VERSION}"
+  apply_cves
 
   echo "[1/11] Cleaning ABI protected exports..."
   cd "$KERNEL_PLATFORM_DIR"
@@ -756,6 +810,7 @@ zip_sha256=$zip_sha
 image_sha256=$img_sha
 uname=$uname_line
 kmi=$kmi_line
+cve=$(cat "$WORK_DIR/cve.txt" 2>/dev/null || true)
 EOF
   echo "============================================"
   echo "BUILD COMPLETE: $DEVICE"
