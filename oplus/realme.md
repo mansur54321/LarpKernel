@@ -10,7 +10,7 @@ realme does not publish its kernel source at OnePlusOSS, so a realme phone takes
 
 ## Models
 
-90 models (117 model codes) have firmware with a GKI kernel in [oem-kernel-build-version](https://github.com/luigimak/oem-kernel-build-version), as it was on 2026-12-19. The table uses the model names of that database. A kernel version is listed under each Android version whose firmware runs it; `*` marks the two versions that have no file here. 14 more models in the database only have firmware with a 4.19 or 5.4 kernel. Those are not GKI kernels, and this builder does not cover them.
+90 models (117 model codes) have firmware with a GKI kernel in [oem-kernel-build-version](https://github.com/luigimak/oem-kernel-build-version), as it was on 2026-12-19. The table uses the model names of that database. A kernel version is listed under each Android version whose firmware runs it; `*` marks the two versions that have no file here. Where the codes of one name run different kernel lines, they are different phones and are listed apart. 14 more models in the database only have firmware with a 4.19 or 5.4 kernel. Those are not GKI kernels, and this builder does not cover them.
 
 The last column says what was found about unlocking the bootloader, which has to come before any custom kernel:
 
@@ -42,7 +42,7 @@ From Android 17 on, realme phones run ColorOS, and the [OPPO announcement](https
 | 12+ 5G | `RMX3867` | `android15-6.6` | A15: 6.6.82; A16: 6.6.89, 6.6.118 | none found |
 | 12X | `RMX3993` `RMX3998` | `android13-5.15` | A14: 5.15.123, 5.15.149; A15: 5.15.167; A16: 5.15.197 | none found |
 | 13 | `RMX3951` `RMX3952` | `android13-5.15` | A14: 5.15.149; A15: 5.15.167; A16: 5.15.180, 5.15.197 | none found |
-| 13 PRO | `RMX3988` `RMX3989` `RMX3990` `RMX5002` | `android12-5.10`, `android14-6.1` | A14: 5.10.198, 5.10.209, 6.1.57; A15: 5.10.226; A16: 5.10.246 | none found |
+| 13 PRO | `RMX3988` `RMX3989` `RMX3990` `RMX5002` | `android12-5.10`, `android14-6.1` | `RMX3988` `RMX3989` `RMX3990`: A14: 5.10.198, 5.10.209; A15: 5.10.226; A16: 5.10.246<br>`RMX5002`: A14: 6.1.57 | none found |
 | 13 PRO+ 5G | `RMX3920` `RMX3921` | `android12-5.10` | A14: 5.10.198, 5.10.209; A15: 5.10.226; A16: 5.10.246 | none found |
 | 13+ 5G | `RMX5000` | `android14-6.1` | A14: 6.1.75; A15: 6.1.128; A16: 6.1.157 | none found |
 | 14 PRO | `RMX5055` `RMX5056` `RMX5057` | `android14-6.1` | A15: 6.1.128; A16: 6.1.157 | none found |
@@ -72,7 +72,7 @@ From Android 17 on, realme phones run ColorOS, and the [OPPO announcement](https
 | GT5 PRO | `RMX3888` | `android14-6.1` | A14: 6.1.25*, 6.1.57; A15: 6.1.75, 6.1.118; A16: 6.1.118, 6.1.141; A17: 6.1.157 | official app: In-Depth Test app. CN only. [realme or OPPO page](https://www.realmebbs.com/post-details/1735132421420474368) |
 | GT6 | `RMX3800` `RMX3851` | `android14-6.1` | A14: 6.1.57; A15: 6.1.75, 6.1.118; A16: 6.1.118, 6.1.141, 6.1.157; A17: 6.1.157 | official app: In-Depth Test app. CN units only; no app for global RMX3851. [third-party page](https://magiskcn.com/realme-unlock-app.html) |
 | GT6T/6SE | `RMX3853` | `android14-6.1` | A14: 6.1.57; A15: 6.1.118; A16: 6.1.141, 6.1.157 | none found |
-| GT7 | `RMX5061` `RMX6688` | `android14-6.1`, `android15-6.6` | A15: 6.1.115, 6.6.30, 6.6.66; A16: 6.1.134, 6.1.157, 6.6.66, 6.6.89, 6.6.118; A17: 6.1.157, 6.1.172, 6.6.118 | official app: In-Depth Test app (ColorOS 17 version). CN-market units (RMX6688) on ColorOS 17 only; units sold outside mainland China not covered. [realme or OPPO page](https://www.oppo.cn/shop/thread-403035020-1) |
+| GT7 | `RMX5061` `RMX6688` | `android14-6.1`, `android15-6.6` | `RMX5061`: A15: 6.1.115; A16: 6.1.134, 6.1.157; A17: 6.1.157, 6.1.172<br>`RMX6688`: A15: 6.6.30, 6.6.66; A16: 6.6.66, 6.6.89, 6.6.118; A17: 6.6.118 | official app: In-Depth Test app (ColorOS 17 version). CN-market units (RMX6688) on ColorOS 17 only; units sold outside mainland China not covered. [realme or OPPO page](https://www.oppo.cn/shop/thread-403035020-1) |
 | GT7 PRO | `RMX5010` `RMX5011` `RMX5090` | `android15-6.6` | A15: 6.6.30, 6.6.66, 6.6.89; A16: 6.6.66, 6.6.89, 6.6.118; A17: 6.6.118 | official app: In-Depth Test app (ColorOS 17 version). CN-market units (RMX5010, RMX5090) only; global units not covered. [realme or OPPO page](https://www.oppo.cn/shop/thread-403035020-1) |
 | GT7T | `RMX5085` | `android15-6.6` | A15: 6.6.50; A16: 6.6.118; A17: 6.6.118 | none found |
 | GT8 | `RMX6699` | `android15-6.6` | A16: 6.6.66, 6.6.89, 6.6.118; A17: 6.6.118 | official app: In-Depth Test app (ColorOS 17 version). CN-market units on ColorOS 17; verified CN account and monthly quota. [realme or OPPO page](https://www.oppo.cn/shop/thread-403035020-1) |

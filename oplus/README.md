@@ -12,7 +12,7 @@ The result of a build is an AnyKernel3 zip with a GKI `Image`: KernelSU-Next, SU
 
 ## Devices
 
-204 device files for 59 OnePlus models: every Android version and kernel sublevel that the [WildKernels OnePlus project](https://github.com/WildKernels/OnePlus_KernelSU_SUSFS) builds for Android 14 to 16, and one file per model for [Android 17](#android-17). The 33 [generic files](#generic-gki-files) are listed further down.
+204 device files for 59 OnePlus models: every Android version and kernel sublevel that the [WildKernels OnePlus project](https://github.com/WildKernels/OnePlus_KernelSU_SUSFS) builds for Android 14 to 16, and one file per model for [Android 17](#android-17). The 35 [generic files](#generic-gki-files) are listed further down.
 
 A file is named `<MODEL>-<ANDROID>`, with `-<kernel version>` at the end when it is pinned to an older sublevel:
 
@@ -25,6 +25,8 @@ A file is named `<MODEL>-<ANDROID>`, with `-<kernel version>` at the end when it
 `adb shell uname -r` prints a string like `6.1.118-android14-11-o-g…`: kernel 6.1.118, KMI generation `android14`. Take the file of your model and Android version with the same kernel version.
 
 The installer in the zip reads the kernel in the `boot` partition and stops when the `androidNN` part differs, or when the zip holds an older kernel than the phone runs. It lets a newer one through. The per-sublevel files are there so that the versions can be equal.
+
+A model code is the name with `OP` for OnePlus: `OP13` is the OnePlus 13, `OP-ACE-5-PRO` the OnePlus Ace 5 Pro. Some codes end with a platform (`OP-PAD-3-SM8750`, `OP-PAD-3-MT6897`) or with the start of a model number (`OP13-CPH` for the OnePlus 13 sold outside China, `OP13-PJZ` for the one sold in China), which tells apart devices that share a name. A version in bold is the file that follows its branch.
 
 | Model | Platform | KMI | A14 | A15 | A16 | A17 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -123,17 +125,17 @@ Four models with Android 17 firmware have no file. The OnePlus 16 runs 6.18.21 (
 
 ## Generic GKI files
 
-33 files `GKI-<KMI>.<sublevel>`, one for each kernel version that realme firmware runs: `GKI-android15-6.6.89` is the kernel for any phone whose `uname -r` starts with `6.6.89-android15`. The list of versions comes from the 1552 realme firmware builds with a GKI kernel in [oem-kernel-build-version](https://github.com/luigimak/oem-kernel-build-version); [realme.md](./realme.md) has the 90 models and what is known about unlocking their bootloaders. The 133 OPPO models with a GKI kernel in the same database run 31 kernel versions; 28 of them have a file here, and 5.15.170, 6.6.127 and 6.18.21 do not.
+35 files `GKI-<KMI>.<sublevel>`, one for each kernel version that realme or OPPO firmware runs, with the two exceptions named at the end of this section: `GKI-android15-6.6.89` is the kernel for any phone whose `uname -r` starts with `6.6.89-android15`. The list of versions comes from the firmware builds with a GKI kernel in [oem-kernel-build-version](https://github.com/luigimak/oem-kernel-build-version): 1552 for realme and 2255 for OPPO. The model pages have the kernel versions of each phone and what is known about unlocking its bootloader: [realme.md](./realme.md) with 90 models, [oppo.md](./oppo.md) with 133.
 
 | KMI | Sublevels | Compiler |
 | --- | --- | --- |
 | `android12-5.10` | 168, 198, 209, 226, 236, 246 | `clang-r416183c` |
-| `android13-5.15` | 94, 104, 123, 149, 167, 180, 197 | `clang-r450784e` |
+| `android13-5.15` | 94, 104, 123, 149, 167, 170, 180, 197 | `clang-r450784e` |
 | `android14-6.1` | 57, 75, 115, 118, 128, 134, 141, 157, 172 | `clang-r487747c` |
-| `android15-6.6` | 30, 50, 57, 66, 82, 89, 118 | `clang-r510928` |
+| `android15-6.6` | 30, 50, 57, 66, 82, 89, 118, 127 | `clang-r510928` |
 | `android16-6.12` | 23, 38, 58, 69 | `clang-r536225`, Rust 1.82.0, no LTO |
 
-The source is the Android common kernel, [`kernel/common`](https://android.googlesource.com/kernel/common). Google keeps one release branch per month, and a branch stays at the kernel version it was cut from: `android15-6.6-2025-06` is at 6.6.89. Each GKI release from a branch gets a tag, `android15-6.6-2025-06_r39` being the last one there. Each file pins the last release tag of the newest branch at its version. 6.1.141 has no such branch and uses the tag `android14-6.1.141_r00`. All 33 tags are at the version of their file.
+The source is the Android common kernel, [`kernel/common`](https://android.googlesource.com/kernel/common). Google keeps one release branch per month, and a branch stays at the kernel version it was cut from: `android15-6.6-2025-06` is at 6.6.89. Each GKI release from a branch gets a tag, `android15-6.6-2025-06_r39` being the last one there. Each file pins the last release tag of the newest branch at its version. 6.1.141 has no such branch and uses the tag `android14-6.1.141_r00`. All 35 tags are at the version of their file. The rule holds for 6.6.127 too: the OPPO firmware at that version carries a kernel Google built from the first release of its branch, `android15-6.6-2026-04_r1`, and the file pins the last one, `_r39`.
 
 The head of a branch is not a safe pin: old branches still receive commits after their last release, and on 2026-12-19 the head of `android12-5.10-2024-11` did not compile.
 
@@ -146,13 +148,13 @@ What a generic file leaves out, compared with a model file:
 
 The compiler is the one the common kernel names for that KMI. For 5.10 that is `clang-r416183b`; the files use `clang-r416183c`, the build the OnePlus 5.10 files use, because that is the archive in the toolchain cache.
 
-The 6.12 files build without LTO. The stock 6.12 config has Rust support, and with BTF on, `CONFIG_RUST` depends on `!LTO`: a ThinLTO build loses Rust without a warning. `OP-PAD-LITE-A16` had that mistake until 2026-12-19, and its zip in release `oplus-9` is a kernel without Rust.
+The 6.12 files build without LTO. The stock 6.12 config has Rust support, and with BTF on, `CONFIG_RUST` depends on `!LTO`: a ThinLTO build loses Rust without a warning. `OP-PAD-LITE-A16` had that mistake until 2026-12-19. Its zip in release `oplus-9` was a kernel without Rust and was replaced on 2026-12-20.
 
 Three limits to know before flashing one:
 
 - OPlus builds most of its kernels from an internal tree: a stock release string with `-o-` in it marks one. That tree can differ from the common kernel in ways the vendor modules rely on. Only one phone was checked: the [realme 11 Pro folder](../rmx3770-6.6.118) audits a common kernel at 6.6.118 against that phone's stock modules. No generic file was put through such an audit, and none was booted.
 - On a MediaTek phone, flash the zip with Kernel Flasher. Do not flash a bare `boot.img` with `fastboot`: the [LK note](../rmx3770-6.6.118/README.md#mediatek-lk-and-avb) says why.
-- There is no file for 6.1.25, which only the launch firmware of the realme GT5 Pro runs: SUSFS v2.4.0 does not apply to the common kernel at that version. Phones on `android17-6.18` have none either.
+- There is no file for 6.1.25, which only the launch firmware of the realme GT5 Pro runs: SUSFS v2.4.0 does not apply to the common kernel at that version. Phones on `android17-6.18` have none either, because SUSFS has no branch for that kernel line: in the database that is 6.18.21, on 13 OPPO models with Android 17 firmware.
 
 ## Build on GitHub Actions
 
@@ -171,6 +173,8 @@ gh workflow run build.yml -f devices="*-A17 GKI-*" -f release=true
 | `droidspaces` | on | Add the Droidspaces options, see below. A file that sets `DROIDSPACES` itself keeps its value |
 | `patch_only` | off | Stop once the patches are applied: a check of the pins that takes a few minutes per device |
 | `release` | off | Put the zips and a `SHA256SUMS` file into a draft release |
+
+The draft gets its title and notes from [`release-notes.py`](./release-notes.py): a table with one download link per model and kernel version. The links start to work when the draft is published.
 
 Each file is its own job on a standard `ubuntu-24.04` runner. On 2026-12-19 a job took 12 to 32 minutes, and a run of all 171 files took 1 hour 27 minutes with 40 jobs running at a time. The 67 Android 17 and generic files took 45 minutes. The zip and a `.info` file with its hashes are kept as the artifact `kernel-<DEVICE>`. A draft release is visible only to the repository owner until it is published by hand.
 
