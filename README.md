@@ -27,9 +27,9 @@ These two have their own folder with an audit against the stock vendor modules.
 
 ### OnePlusOSS lineup
 
-[`oplus/`](./oplus) builds the same kind of kernel for 52 more device files, every OnePlus phone and tablet with a published Android 16 kernel branch, from one script. The [Build kernels](./.github/workflows/build.yml) workflow compiles them on GitHub Actions.
+[`oplus/`](./oplus) builds the same kind of kernel from one script for 59 OnePlus phone and tablet models. There are 171 device files, one per model, Android version (14 to 16, and 17 for the OnePlus 12) and kernel sublevel, so a phone has a build for its firmware both before and after an OTA. [The lineup page](./oplus/README.md#devices) has the table and says how to pick a file. The [Build kernels](./.github/workflows/build.yml) workflow compiles them on GitHub Actions.
 
-Status on 2026-12-19: all 52 device files compile on GitHub Actions. The script stops a build whose final config has lost `CONFIG_KSU` or `CONFIG_KSU_SUSFS`. `OP12-A17` built from the same commit on a GitHub runner and on an Arch-based machine gives the same image except for 1165 of 38357504 bytes: two build IDs, the module signing certificate and the `kallsyms` offsets behind it.
+Status on 2026-12-19: all 171 device files compile on GitHub Actions. The 171 zips of that run were downloaded and read back: every checksum matches, every kernel reports the version and KMI generation of its file, and every embedded config has KernelSU, SUSFS, Baseband-guard and NTSync on. The script stops a build whose final config has lost `CONFIG_KSU` or `CONFIG_KSU_SUSFS`. `OP12-A17` built from the same commit on a GitHub runner and on an Arch-based machine gives the same image except for 1165 of 38357504 bytes: two build IDs, the module signing certificate and the `kallsyms` offsets behind it.
 
 No lineup kernel has been booted, and none was checked against the vendor modules of a stock firmware the way the two devices above were. The device table comes from the [WildKernels OnePlus project](https://github.com/WildKernels/OnePlus_KernelSU_SUSFS) and was not verified on phones. Keep the stock `boot` image of your firmware at hand before you flash one.
 
@@ -67,7 +67,7 @@ Device pages hold the details: [OnePlus 12](./op12-6.1.157/README.md), [realme 1
 cd op12-6.1.157        # or rmx3770-6.6.118
 ./build.sh --fresh
 
-./oplus/build.sh OP13  # any device of the OnePlusOSS lineup
+./oplus/build.sh OP13-A16  # any file from oplus/devices
 ```
 
 The script downloads what it needs into `cache/`, patches a clean tree in `work/`, compiles with the AOSP prebuilt clang and ThinLTO, and writes the archives to `dist/`. `--patch-only` and `--compile-only` run the two halves separately.
@@ -109,7 +109,7 @@ rmx3770-6.6.118/
   scripts/               stock image fetcher
 oplus/
   build.sh               one builder for the OnePlusOSS lineup
-  devices/               one file per device: source pins, compiler, options
+  devices/               one file per device and firmware: source pins, compiler, options
   pins.conf              KernelSU-Next, SUSFS, patch set and toolchain pins
   toolchains.sha256      checksums of the compiler archives
   update-pins.sh         moves the source pins to the current branch heads
