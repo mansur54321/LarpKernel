@@ -125,7 +125,7 @@ Four models with Android 17 firmware have no file. The OnePlus 16 runs 6.18.21 (
 
 ## Generic GKI files
 
-35 files `GKI-<KMI>.<sublevel>`, one for each kernel version that realme or OPPO firmware runs, with the two exceptions named at the end of this section: `GKI-android15-6.6.89` is the kernel for any phone whose `uname -r` starts with `6.6.89-android15`. The list of versions comes from the firmware builds with a GKI kernel in [oem-kernel-build-version](https://github.com/luigimak/oem-kernel-build-version): 1552 for realme and 2255 for OPPO. The model pages have the kernel versions of each phone and what is known about unlocking its bootloader: [realme.md](./realme.md) with 90 models, [oppo.md](./oppo.md) with 133.
+35 files `GKI-<KMI>.<sublevel>`, one for each kernel version that realme or OPPO firmware runs, with the two exceptions named at the end of this section: `GKI-android15-6.6.89` is the kernel for any phone whose `uname -r` starts with `6.6.89-android15`. The list of versions comes from the firmware builds with a GKI kernel in [oem-kernel-build-version](https://github.com/luigimak/oem-kernel-build-version): 1552 for realme and 2255 for OPPO. The model pages have the kernel versions of each phone: [realme.md](./realme.md) with 90 models, [oppo.md](./oppo.md) with 133.
 
 | KMI | Sublevels | Compiler |
 | --- | --- | --- |
@@ -258,4 +258,4 @@ For a kernel version that has no generic file, copy the `GKI-` file of the same 
 
 ## Status
 
-See the table in the [main README](../README.md#what-is-here) for what has been compiled and what has been booted.
+Every file of the lineup has been compiled on GitHub Actions. None of the kernels has been booted on a phone.

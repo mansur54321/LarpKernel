@@ -1,29 +1,16 @@
-# OPPO models and their kernels
+# OPPO models
 
 [Back to the lineup page](./README.md)
 
-The model files of this lineup are built from OnePlusOSS, which holds no OPPO trees, so an OPPO phone takes a [generic GKI file](./README.md#generic-gki-files): the Android common kernel at the version the phone runs.
+A OPPO phone takes a [generic GKI kernel](./README.md#generic-gki-files). `adb shell uname -r` prints the kernel the phone runs, for example `6.6.89-android15-8-o-g…-4k`, and the kernel for it is the one with that version and that `androidNN`: `GKI-android15-6.6.89`.
 
-1. Read the version on the phone: `adb shell uname -r` prints a string like `6.6.118-android15-8-o-g…-4k`.
-2. Take the file with that version and that `androidNN`: `GKI-android15-6.6.118`.
-3. Read the [limits of the generic files](./README.md#generic-gki-files) before flashing. None of them was booted, and no OPPO phone has an audit against its stock modules.
+The table lists the 133 models (179 model codes) whose firmware runs a GKI kernel, with the kernel versions under each Android version. It is taken from [oem-kernel-build-version](https://github.com/luigimak/oem-kernel-build-version) as it was on 2026-12-19 and uses the model names of that database. Where the codes of one name run different kernel lines, they are different phones and are listed apart. `*` marks the version that has no kernel here: 6.18.21, which the Android 17 firmware of 13 models runs.
 
-## Bootloader unlock
+28 more models in the database only have firmware with a 4.19 or 5.4 kernel. Those are not GKI kernels, and there is no kernel for them here.
 
-A custom kernel needs an unlocked bootloader. The search found no official route for any model in the table below:
+The bootloader has to be unlocked before a custom kernel can be flashed. None of these kernels was booted on a phone.
 
-- The list of models that OPPO's In-Depth Test app accepts is in an [announcement on oppo.cn](https://www.oppo.cn/shop/thread-402624020-1), last updated on 2021-11-22. It takes phones sold in mainland China only and ends with the Find X3, Reno6 and K5 generations. None of the 133 models here is on it.
-- The [announcement for ColorOS 17](https://www.oppo.cn/shop/thread-403035020-1), which opens the app to phones on ColorOS 17.0 or later, names realme models only.
-
-This was collected on 2026-12-20 by a search of OPPO community posts and third-party lists. Nothing was tried on a phone, and finding no route is not proof that there is none. The page lists official routes only.
-
-## Models
-
-133 models (179 model codes) have firmware with a GKI kernel in [oem-kernel-build-version](https://github.com/luigimak/oem-kernel-build-version), as it was on 2026-12-19. The table uses the model names of that database. A kernel version is listed under each Android version whose firmware runs it. Where the codes of one name run different kernel lines, they are different phones and are listed apart. 28 more models in the database only have firmware with a 4.19 or 5.4 kernel. Those are not GKI kernels, and this builder does not cover them.
-
-`*` marks the one version that has no file here: 6.18.21, which the Android 17 firmware of 13 models runs. SUSFS has no branch for the `android17-6.18` line yet.
-
-| Model | Codes | KMI | Kernel versions by Android version |
+| Model | Codes | Kernel line | Kernel versions by Android version |
 | --- | --- | --- | --- |
 | A3 | `CPH2693` `PKA110` | `android13-5.15`, `android14-6.1` | `CPH2693`: A16: 5.15.197<br>`PKA110`: A15: 6.1.141, 6.1.172 |
 | A3 4G | `CPH2669` | `android13-5.15` | A14: 5.15.180, 5.15.197; A16: 5.15.197 |
