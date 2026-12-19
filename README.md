@@ -36,12 +36,11 @@ This phone runs version `6.6.89` of the kernel line `android15-6.6`.
 
 **2. Pick the file of your brand.**
 
-| Phone | File name | Example | Models |
-| --- | --- | --- | --- |
-| OnePlus | model, Android version, kernel version | `OP13-A16-6.6.89` | [OnePlus table](./oplus/README.md#devices) |
-| realme | kernel line and version | `GKI-android15-6.6.89` | [realme table](./oplus/realme.md) |
-| OPPO | kernel line and version | `GKI-android15-6.6.89` | [OPPO table](./oplus/oppo.md) |
-| OnePlus 12 on ColorOS 17, realme 11 Pro | the audited build of the device folder | | [OnePlus 12](./op12-6.1.157), [realme 11 Pro](./rmx3770-6.6.118) |
+| Phone | Take the file | Models |
+| --- | --- | --- |
+| OnePlus | `OP13-A16-6.6.89`: your model, Android version and kernel version | [OnePlus table](./oplus/README.md#devices) |
+| realme, OPPO | `GKI-android15-6.6.89`: your kernel line and version | [realme table](./oplus/realme.md), [OPPO table](./oplus/oppo.md) |
+| OnePlus 12 on ColorOS 17, realme 11 Pro | The audited build of the device folder | [OnePlus 12](./op12-6.1.157), [realme 11 Pro](./rmx3770-6.6.118) |
 
 The realme and OPPO tables also say what is known about unlocking each bootloader, which has to come first.
 
@@ -49,12 +48,11 @@ The realme and OPPO tables also say what is known about unlocking each bootloade
 
 ```mermaid
 flowchart LR
-    U["uname -r<br>6.6.89-android15-…"] --> B{Brand}
-    B -->|OnePlus| M["model file<br>OP13-A16-6.6.89"]
-    B -->|realme, OPPO| G["generic file<br>GKI-android15-6.6.89"]
+    U["uname -r"] --> B{Brand}
+    B -->|OnePlus| M["OP13-A16-6.6.89"]
+    B -->|realme, OPPO| G["GKI-android15-6.6.89"]
     M --> Z["zip from Releases"]
     G --> Z
-    Z --> F["Kernel Flasher"]
 ```
 
 The installer in every zip reads the kernel in the `boot` partition. It stops when the `androidNN` part differs, or when the zip holds an older kernel than the phone runs, and lets a newer one through.
@@ -133,6 +131,8 @@ gh workflow run build.yml -f devices="OP13-* GKI-android15-*" -f release=true
 ```
 
 Host tools: `bash`, `git`, `curl`, `tar`, `gzip`, `zip`, `patch`, `make`, `bc`, `bison`, `flex`, `perl`, `python3`, OpenSSL and libelf with headers. The realme 11 Pro build also needs `bpftool`, `mkbootimg`, and stock files from the phone in `stock/` ([which ones](./rmx3770-6.6.118/README.md#stock-files)). Tested on an Arch-based host with glibc 2.44 and OpenSSL 4, and on the `ubuntu-24.04` runner of GitHub Actions; the patches in `lib/host-fixes/` are for host tools and do not reach the kernel image.
+
+## Reference
 
 <details>
 <summary>Inputs are pinned</summary>
