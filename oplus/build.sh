@@ -252,7 +252,8 @@ apply_patches() {
   # The same wiring KernelSU-Next's setup.sh does, without piping a remote script into a shell.
   cd "$COMMON_DIR/drivers"
   ln -sfn "$(realpath --relative-to="$COMMON_DIR/drivers" "$KSUN_DIR/kernel")" kernelsu
-  grep -q "kernelsu" Makefile || echo 'obj-$(CONFIG_KSU) += kernelsu/' >> Makefile
+  # The leading newline matters: drivers/Makefile of the mt6835 tree does not end with one.
+  grep -q "kernelsu" Makefile || printf '\nobj-$(CONFIG_KSU) += kernelsu/\n' >> Makefile
   grep -q 'drivers/kernelsu/Kconfig' Kconfig || sed -i '/endmenu/i source "drivers/kernelsu/Kconfig"' Kconfig
   cd "$KSUN_DIR/kernel"
   local commits base=30000
@@ -648,6 +649,10 @@ WRAP
   done
 
   "${mk[@]}" olddefconfig
+  # Kconfig drops an option whose dependencies are not met without saying so.
+  for opt in KSU KSU_SUSFS; do
+    grep -q "^CONFIG_$opt=y" "$out/.config" || die "CONFIG_$opt is not set in the final config"
+  done
 
   echo "[*] Compiling $DEVICE on $(nproc --all) threads (LTO $LTO, $(clang --version | head -n1))..."
   local start_ts end_ts
