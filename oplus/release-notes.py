@@ -67,9 +67,9 @@ out.append(f"{len(infos)} {kernels} with {with_what}.")
 out.append('')
 if phones:
     per = ', one per model' if len(phones) == len(models) else f' for {len(models)} models'
-    out.append(f'- OnePlus: {len(phones)} kernels{per}, Android {android(oses)}')
+    out.append(f"- OnePlus: {len(phones)} kernel{'s' if len(phones) != 1 else ''}{per}, Android {android(oses)}")
 if generic:
-    out.append(f'- realme and OPPO: {len(generic)} generic GKI kernels, one per kernel version')
+    out.append(f"- realme and OPPO: {len(generic)} generic GKI kernel{'s' if len(generic) != 1 else ''}, one per kernel version")
 out += [
     '',
     '> [!WARNING]',
