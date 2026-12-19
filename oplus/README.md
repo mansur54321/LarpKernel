@@ -34,7 +34,7 @@ gh workflow run build.yml -f devices="OP13 OP13r OP-ACE-5*" -f release=true
 | `patch_only` | off | Stop once the patches are applied: a check of the pins that takes a few minutes per device |
 | `release` | off | Put the zips and a `SHA256SUMS` file into a draft release |
 
-Each device is its own job on a standard `ubuntu-24.04` runner. The zip and a `.info` file with its hashes are kept as the artifact `kernel-<DEVICE>`. A draft release is visible only to the repository owner until it is published by hand.
+Each device is its own job on a standard `ubuntu-24.04` runner; on 2026-12-19 a job took 11 to 28 minutes. The zip and a `.info` file with its hashes are kept as the artifact `kernel-<DEVICE>`. A draft release is visible only to the repository owner until it is published by hand.
 
 ## Build locally
 
@@ -77,6 +77,13 @@ Two things the WildKernels builds do are left out: prebuilt `.ko` files are not 
 - KernelSU-Next, SUSFS (one commit per KMI), `kernel_patches`, Baseband-guard: full commit SHAs in `pins.conf`.
 - Compilers, build tools, Rust, AnyKernel3: archives checked against [`toolchains.sha256`](./toolchains.sha256).
 - The actions the workflow uses: full commit SHAs in the workflow file.
+
+The build host does not reach the image either. Two of its properties used to, and the script now fixes both:
+
+- clang turns on outline atomics by itself when the host has an arm64 GCC installed. The kernel does not use them, but the attribute changed the hash of every ThinLTO module, and with it the symbol names in `kallsyms`. The script passes `-mno-outline-atomics`.
+- Kconfig records in `CC_CAN_LINK` and `CC_CAN_LINK_STATIC` whether the host can link arm64 user programs. `scripts/cc-can-link.sh` is replaced with one that answers no.
+
+On 2026-12-19 `OP12-A17` was built from the same commit on a GitHub runner (Ubuntu 24.04) and on an Arch-based machine that has `aarch64-linux-gnu-gcc`. The images differ in 1165 of 38357504 bytes: two build IDs, the module signing certificate with its two size fields, and the `kallsyms` offsets behind it. The kernel generates a new signing key for every build, so those bytes differ between any two builds.
 
 `./update-pins.sh` moves `COMMON_COMMIT` and `MODULES_COMMIT` of every device to the current head of its branch and prints what changed; a file with `FROZEN=1` is skipped. Review `git diff`, run the workflow, commit.
 
