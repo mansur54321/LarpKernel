@@ -1,0 +1,169 @@
+name: Build kernels
+
+on:
+  workflow_dispatch:
+    inputs:
+      devices:
+        description: "'all', or device names from oplus/devices separated by spaces; globs work (OP13* OP-ACE-5*)"
+        required: true
+        default: all
+      droidspaces:
+        description: Add the Droidspaces options (SysV IPC, PID and user namespaces)
+        type: boolean
+        default: true
+      patch_only:
+        description: Stop after the patches are applied (a quick check of the pins)
+        type: boolean
+        default: false
+      release:
+        description: Collect the zips into a draft release
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  matrix:
+    name: Select devices
+    runs-on: ubuntu-24.04
+    outputs:
+      devices: ${{ steps.select.outputs.devices }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: select
+        env:
+          SELECTION: ${{ inputs.devices }}
+        run: |
+          set -euo pipefail
+          cd oplus/devices
+          shopt -s nullglob
+          names=()
+          for pattern in ${SELECTION//,/ }; do
+            [ "$pattern" != all ] || pattern='*'
+            [[ "$pattern" =~ ^[A-Za-z0-9._*?-]+$ ]] || { echo "::error::bad device pattern: $pattern"; exit 1; }
+            matches=( $pattern.conf )
+            [ "${#matches[@]}" -gt 0 ] || { echo "::error::no device matches $pattern"; exit 1; }
+            names+=( "${matches[@]%.conf}" )
+          done
+          [ "${#names[@]}" -gt 0 ] || { echo "::error::no devices selected"; exit 1; }
+          devices="$(printf '%s\n' "${names[@]}" | sort -u | jq -R . | jq -sc .)"
+          echo "devices=$devices" >> "$GITHUB_OUTPUT"
+          echo "Selected $(jq length <<<"$devices") devices: $(jq -r 'join(" ")' <<<"$devices")"
+
+  build:
+    name: ${{ matrix.device }}
+    needs: matrix
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        device: ${{ fromJson(needs.matrix.outputs.devices) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h / | tail -n1
+
+      - name: Install host tools
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            build-essential bc bison flex libelf-dev libssl-dev libncurses-dev zlib1g-dev libdw-dev \
+            binutils cpio kmod lz4 zip python3 curl git
+
+      - name: Build
+        env:
+          DEVICE: ${{ matrix.device }}
+          DROIDSPACES: ${{ inputs.droidspaces && '1' || '0' }}
+          PATCH_ONLY: ${{ inputs.patch_only }}
+        run: |
+          set -euo pipefail
+          args=()
+          [ "$PATCH_ONLY" != true ] || args+=(--patch-only)
+          # A device file that sets DROIDSPACES itself keeps its value.
+          grep -q '^DROIDSPACES=' "oplus/devices/$DEVICE.conf" && unset DROIDSPACES
+          ./oplus/build.sh "$DEVICE" "${args[@]}"
+
+      - name: Summary
+        if: ${{ !inputs.patch_only }}
+        env:
+          DEVICE: ${{ matrix.device }}
+        run: |
+          set -euo pipefail
+          info() { sed -n "s/^$1=//p" "oplus/dist/$DEVICE.info"; }
+          {
+            echo "### $DEVICE"
+            echo
+            echo "| | |"
+            echo "| --- | --- |"
+            echo "| Kernel | \`$(info kernel)\` |"
+            echo "| KernelSU-Next | $(info ksun) |"
+            echo "| SUSFS | $(info susfs) |"
+            echo "| Source | \`$(info source)\` |"
+            echo "| Release string | \`$(info uname)\` |"
+            echo "| Zip | \`$(info zip)\` |"
+            echo "| SHA-256 | \`$(info zip_sha256)\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the zip
+        if: ${{ !inputs.patch_only }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kernel-${{ matrix.device }}
+          path: |
+            oplus/dist/*.zip
+            oplus/dist/*.info
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    name: Draft release
+    needs: build
+    if: ${{ !cancelled() && inputs.release && !inputs.patch_only }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: kernel-*
+          path: dist
+          merge-multiple: true
+
+      - name: Create the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TAG: oplus-${{ github.run_number }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          cd dist
+          shopt -s nullglob
+          infos=( *.info )
+          [ "${#infos[@]}" -gt 0 ] || { echo "::error::no build produced a zip"; exit 1; }
+          info() { sed -n "s/^$2=//p" "$1"; }
+          {
+            echo "Built by [this workflow run]($RUN_URL) from commit \`$COMMIT\`: OnePlusOSS sources, KernelSU-Next and SUSFS, every input pinned in \`oplus/\`."
+            echo
+            echo "The images are compiled, not booted: nobody has flashed a build from this run unless a line below says so. Keep a copy of your stock \`boot\` image before you flash."
+            echo
+            echo "| Device | OS | Kernel | KernelSU-Next | SUSFS | SHA-256 of the zip |"
+            echo "| --- | --- | --- | --- | --- | --- |"
+            for f in "${infos[@]}"; do
+              echo "| $(info "$f" device) | $(info "$f" os) | \`$(info "$f" kernel)\` | $(info "$f" ksun) | $(info "$f" susfs) | \`$(info "$f" zip_sha256)\` |"
+            done
+          } > ../notes.md
+          sha256sum -- *.zip > SHA256SUMS
+          gh release create "$TAG" --draft --target "$COMMIT" \
+            --title "OPlus kernels, run $TAG (${#infos[@]} devices)" --notes-file ../notes.md \
+            -- *.zip SHA256SUMS

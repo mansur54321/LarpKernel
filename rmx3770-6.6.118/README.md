@@ -88,7 +88,7 @@ AK3_RMX3770_A15_android15-6.6.118_KSUN_33762_SuSFS_v2.4.0.zip        AnyKernel3 
 boot_RMX3770_A15_android15-6.6.118_KSUN_33762_SuSFS_v2.4.0_avb.img   boot image with an AVB hash footer
 ```
 
-Host tools: `bash`, `git`, `curl`, `tar`, `gzip`, `zip`, `patch`, `make`, `bc`, `bison`, `flex`, `perl`, `python3`, OpenSSL and libelf with headers, `bpftool`, and `mkbootimg` with `avbtool` (`android-tools` on Arch). `scripts/host-libbpf-const.patch` and `scripts/host-openssl4-no-engine.patch` let the kernel's host tools compile against glibc 2.44 and OpenSSL 4.
+Host tools: `bash`, `git`, `curl`, `tar`, `gzip`, `zip`, `patch`, `make`, `bc`, `bison`, `flex`, `perl`, `python3`, OpenSSL and libelf with headers, `bpftool`, and `mkbootimg` with `avbtool` (`android-tools` on Arch). `../lib/host-fixes/host-libbpf-const.patch` and `host-openssl4-no-engine.patch` let the kernel's host tools compile against glibc 2.44 and OpenSSL 4.
 
 ### `uname`
 
