@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# LarpKernel builder for devices whose kernel source OnePlus publishes at
-# github.com/OnePlusOSS. One file in devices/ describes one device; the inputs
-# shared by all of them are in pins.conf.
+# LarpKernel builder for GKI kernels: a device file in devices/ names a kernel
+# source (a OnePlusOSS repository, or the Android common kernel when COMMON_URL
+# says so), the compiler and the options. The inputs shared by all files are in
+# pins.conf.
 #
 #   ./build.sh <DEVICE> [--fresh] [--patch-only] [--compile-only]
 #
@@ -52,6 +53,10 @@ LTO="thin"
 HMBIRD=0
 HMBIRD_DIR=""
 NTSYNC_COMPAT=""
+COMMON_URL=""
+MODULES_REPO=""
+MODULES_COMMIT=""
+PATCH_OS=""
 BBR3=1
 DROIDSPACES=1
 RUST=""
@@ -64,6 +69,9 @@ BLACKLIST_MODULES="$DEFAULT_BLACKLIST"
 source "$DEVICE_CONF"
 DROIDSPACES="${ENV_DROIDSPACES:-$DROIDSPACES}"
 UNAME_SUFFIX="${ENV_UNAME_SUFFIX:-$UNAME_SUFFIX}"
+COMMON_URL="${COMMON_URL:-https://github.com/OnePlusOSS/$COMMON_REPO}"
+# kernel_patches names some patches after the Android version they were written for.
+PATCH_OS="${PATCH_OS:-$OS_VERSION}"
 
 CACHE_DIR="$ROOT_DIR/cache"
 WORK_DIR="$ROOT_DIR/work/$DEVICE"
@@ -163,8 +171,8 @@ ensure_sources() {
     "$(awk -v f="AnyKernel3-$AK3_REV.tar.gz" '$2 == f {print $1}' "$ROOT_DIR/toolchains.sha256")"
   fetch_verified "https://raw.githubusercontent.com/WildKernels/OnePlus_KernelSU_SUSFS/$COMPAT_COMMIT/scripts/kernel_fix_patches/apply_kernel_compat.py" "$COMPAT_PY" "$COMPAT_SHA256"
 
-  git_fetch_pin "https://github.com/OnePlusOSS/$COMMON_REPO" "$CACHE_DIR/src/$COMMON_REPO" "$COMMON_COMMIT" --depth=1
-  git_fetch_pin "https://github.com/OnePlusOSS/$MODULES_REPO" "$CACHE_DIR/src/$MODULES_REPO" "$MODULES_COMMIT" --depth=1
+  git_fetch_pin "$COMMON_URL" "$CACHE_DIR/src/$COMMON_REPO" "$COMMON_COMMIT" --depth=1
+  [ -z "$MODULES_REPO" ] || git_fetch_pin "https://github.com/OnePlusOSS/$MODULES_REPO" "$CACHE_DIR/src/$MODULES_REPO" "$MODULES_COMMIT" --depth=1
   git_pin https://github.com/WildKernels/kernel_patches "$KERNEL_PATCHES_DIR" "$KERNEL_PATCHES_COMMIT" --depth=1
   git_pin https://gitlab.com/simonpunk/susfs4ksu.git "$SUSFS_DIR" "$SUSFS_COMMIT" --depth=1
   git_clone_pin https://github.com/KernelSU-Next/KernelSU-Next "$CACHE_DIR/KernelSU-Next" "$KSUN_COMMIT"
@@ -174,7 +182,7 @@ ensure_sources() {
     echo "[*] Unpacking a clean source tree for $DEVICE..."
     rm -rf "$WORK_DIR"
     mkdir -p "$WORK_DIR" "$AK3_DIR"
-    git_export "$CACHE_DIR/src/$MODULES_REPO" "$MODULES_COMMIT" "$WORK_DIR"
+    [ -z "$MODULES_REPO" ] || git_export "$CACHE_DIR/src/$MODULES_REPO" "$MODULES_COMMIT" "$WORK_DIR"
     git_export "$CACHE_DIR/src/$COMMON_REPO" "$COMMON_COMMIT" "$COMMON_DIR"
     if [ "$COMMON_PATH" != "kernel_platform/common" ]; then
       mkdir -p "$KERNEL_PLATFORM_DIR"
@@ -374,7 +382,7 @@ EOF
   if [ "$HMBIRD" = 1 ]; then
     local p
     # HMBIRD_DIR: the fengchi patch for an older sublevel sits in a subfolder of kernel_patches.
-    for p in "${HMBIRD_DIR:+$HMBIRD_DIR/}fengchi_${MODEL}_${OS_VERSION}.patch" overwriter.patch hmbird_config.patch; do
+    for p in "${HMBIRD_DIR:+$HMBIRD_DIR/}fengchi_${MODEL}_${PATCH_OS}.patch" overwriter.patch hmbird_config.patch; do
       [ -f "$KERNEL_PATCHES_DIR/oneplus/hmbird/$p" ] || die "patch not found: oneplus/hmbird/$p"
       echo "  -> oneplus/hmbird/$p"
       sed 's/\r$//' "$KERNEL_PATCHES_DIR/oneplus/hmbird/$p" | patch -p1 --forward -F3
@@ -420,7 +428,7 @@ EOF
   done
 
   echo "[7/11] Applying NTSync and the Unicode fix..."
-  local ntsync="$common/ntsync/ntsync_compat_${NTSYNC_COMPAT:-${KMI}_${OS_VERSION}}.patch"
+  local ntsync="$common/ntsync/ntsync_compat_${NTSYNC_COMPAT:-${KMI}_${PATCH_OS}}.patch"
   [ -f "$ntsync" ] || ntsync="$common/ntsync/ntsync_compat_${KMI}.patch"
   if [ "$KMI" = "android16-6.12" ]; then
     rm -f include/uapi/linux/ntsync.h drivers/misc/ntsync.c

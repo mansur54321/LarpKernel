@@ -38,7 +38,7 @@ for conf in "${confs[@]}"; do
   device="$(basename "$conf" .conf)"
   # shellcheck source=/dev/null
   read -r frozen branch common_repo modules_repo common_old modules_old < <(
-    FROZEN=0 BRANCH=-
+    FROZEN=0 BRANCH=- MODULES_REPO=- MODULES_COMMIT=-
     source "$conf"
     echo "$FROZEN $BRANCH $COMMON_REPO $MODULES_REPO $COMMON_COMMIT $MODULES_COMMIT"
   )
