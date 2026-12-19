@@ -102,7 +102,7 @@ if generic:
         '',
         '### realme and OPPO',
         '',
-        f'These are generic GKI kernels, one per kernel version. Take the link whose line and version match `uname -r`. The model pages list the versions each phone runs and what is known about unlocking the bootloader: [realme]({docs}/oplus/realme.md), [OPPO]({docs}/oplus/oppo.md).',
+        f'These are generic GKI kernels, one per kernel version. Take the link whose line and version match `uname -r`. The model pages list the versions each phone runs: [realme]({docs}/oplus/realme.md), [OPPO]({docs}/oplus/oppo.md).',
         '',
         '| Kernel line | Versions |',
         '| --- | --- |',
