@@ -125,10 +125,10 @@ apply_patches() {
     sed -i '/\$(Q)\$(MAKE) -C \$(SUBCMD_SRC) OUTPUT=\$(abspath \$(dir \$@))\/ \$(abspath \$@)/s//$(Q)$(MAKE) -C $(SUBCMD_SRC) EXTRA_CFLAGS="$(CFLAGS)" OUTPUT=$(abspath $(dir $@))\/ $(abspath $@)/' tools/bpf/resolve_btfids/Makefile
   fi
   if grep -q 'char \*next_path;' tools/lib/bpf/libbpf.c 2>/dev/null; then
-    patch -p1 --forward < "$ROOT_DIR/scripts/host-libbpf-const.patch" || true
+    patch -p1 --forward < "$ROOT_DIR/../lib/host-fixes/host-libbpf-const.patch" || true
   fi
   if grep -q '#include <openssl/engine.h>' certs/extract-cert.c 2>/dev/null; then
-    patch -p1 --forward < "$ROOT_DIR/scripts/host-openssl4-no-engine.patch" || true
+    patch -p1 --forward < "$ROOT_DIR/../lib/host-fixes/host-openssl4-no-engine.patch" || true
   fi
 
   echo "[3/11] Integrating KernelSU-Next (pershoot/dev-susfs)..."

@@ -333,8 +333,8 @@ EOF
   fi
   echo "CONFIG_DEBLOAT_VENDOR_MODULES=\"${BLACKLIST_MODULES}\"" >> "$COMMON_DIR/arch/arm64/configs/gki_defconfig"
   patch -p1 --forward < "$KERNEL_PATCHES_DIR/common/vendor_modules/0001-Support-conditional-vendor-modules-blacklisting-6.1-and-above.patch"
-  patch -p1 --forward < "$ROOT_DIR/scripts/host-libbpf-const.patch"
-  patch -p1 --forward < "$ROOT_DIR/scripts/host-openssl4-no-engine.patch"
+  patch -p1 --forward < "$ROOT_DIR/../lib/host-fixes/host-libbpf-const.patch"
+  patch -p1 --forward < "$ROOT_DIR/../lib/host-fixes/host-openssl4-no-engine.patch"
 
   # Write metadata txt for AnyKernel3
   cat > "$WORK_DIR/${OP_MODEL}_${OP_OS_VERSION}.txt" <<EOF
