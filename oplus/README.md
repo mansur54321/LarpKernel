@@ -171,6 +171,7 @@ gh workflow run build.yml -f devices="*-A17 GKI-*" -f release=true
 | --- | --- | --- |
 | `devices` | `all` | Names of device files separated by spaces; shell globs work |
 | `droidspaces` | on | Add the Droidspaces options, see below. A file that sets `DROIDSPACES` itself keeps its value |
+| `bore`, `adios` | off | Add the [experimental schedulers](#experimental-schedulers) |
 | `patch_only` | off | Stop once the patches are applied: a check of the pins that takes a few minutes per device |
 | `release` | off | Put the zips and a `SHA256SUMS` file into a draft release |
 
@@ -205,6 +206,7 @@ Host tools: the same as for the OnePlus 12 build, listed in the [main README](..
 | Switch | Default | Effect |
 | --- | --- | --- |
 | `DROIDSPACES=0` | `1` | Leaves `SYSVIPC`, `DEVTMPFS`, `POSIX_MQUEUE`, `PID_NS`, `USER_NS` and `MACVLAN` as in the stock config. With them on, `/proc/filesystems` and `/proc/self/ns` differ from stock, which an app can read |
+| `BORE=1`, `ADIOS=1` | `0` | Add the [experimental schedulers](#experimental-schedulers) |
 | `UNAME_SUFFIX=...` | see below | What follows `-<android release>-` in `uname -r` |
 
 `uname -r` is the release string of a stock firmware build wherever the firmware database has a build of that model with the same Android version and kernel version: 172 of the 204 OnePlus files have it in `UNAME_SUFFIX`, with the firmware named in the comment above the line. The other 32 files, and the generic ones, get the shape of a stock string, `6.6.89-android15-8-o-g<commit>-4k`, with the KMI generation from the source tree and the first 12 digits of the pinned commit. `./update-pins.sh` removes `UNAME_SUFFIX` from a file whose kernel source it moves, because the string names the commit of one firmware build.

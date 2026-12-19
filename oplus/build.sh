@@ -10,6 +10,8 @@ set -euo pipefail
 #
 # Environment switches:
 #   DROIDSPACES=0     build without the Droidspaces options (SYSVIPC, PID_NS, USER_NS, ...)
+#   BORE=1            experimental: add the BORE CPU scheduler
+#   ADIOS=1           experimental: add the ADIOS I/O scheduler (built in, not the default one)
 #   UNAME_SUFFIX=...  what follows "-<android release>-" in `uname -r`
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -48,6 +50,8 @@ done
 
 # Device defaults; devices/<DEVICE>.conf overrides them, the environment overrides both switches.
 ENV_DROIDSPACES="${DROIDSPACES:-}"
+ENV_BORE="${BORE:-}"
+ENV_ADIOS="${ADIOS:-}"
 ENV_UNAME_SUFFIX="${UNAME_SUFFIX:-}"
 LTO="thin"
 HMBIRD=0
@@ -68,6 +72,8 @@ BLACKLIST_MODULES="$DEFAULT_BLACKLIST"
 # shellcheck source=/dev/null
 source "$DEVICE_CONF"
 DROIDSPACES="${ENV_DROIDSPACES:-$DROIDSPACES}"
+BORE="${ENV_BORE:-0}"
+ADIOS="${ENV_ADIOS:-0}"
 UNAME_SUFFIX="${ENV_UNAME_SUFFIX:-$UNAME_SUFFIX}"
 COMMON_URL="${COMMON_URL:-https://github.com/OnePlusOSS/$COMMON_REPO}"
 # kernel_patches names some patches after the Android version they were written for.
@@ -83,7 +89,7 @@ AK3_DIR="$WORK_DIR/AnyKernel3"
 KSUN_DIR="$KERNEL_PLATFORM_DIR/KernelSU-Next"
 KERNEL_PATCHES_DIR="$CACHE_DIR/kernel_patches"
 SUSFS_DIR="$CACHE_DIR/susfs4ksu"
-CVE_DIR="$CACHE_DIR/cve_patches"
+NMS_PATCHES_DIR="$CACHE_DIR/nms_patches"
 COMPAT_PY="$CACHE_DIR/apply_kernel_compat-${COMPAT_COMMIT:0:12}.py"
 META_FILE="$WORK_DIR/${MODEL}${OS_VERSION:+_$OS_VERSION}.txt"
 GKI_DEFCONFIG="$COMMON_DIR/arch/arm64/configs/gki_defconfig"
@@ -176,7 +182,7 @@ ensure_sources() {
   [ -z "$MODULES_REPO" ] || git_fetch_pin "https://github.com/OnePlusOSS/$MODULES_REPO" "$CACHE_DIR/src/$MODULES_REPO" "$MODULES_COMMIT" --depth=1
   git_pin https://github.com/WildKernels/kernel_patches "$KERNEL_PATCHES_DIR" "$KERNEL_PATCHES_COMMIT" --depth=1
   git_pin https://gitlab.com/simonpunk/susfs4ksu.git "$SUSFS_DIR" "$SUSFS_COMMIT" --depth=1
-  git_pin_sparse https://github.com/Bouteillepleine/kernel_patches "$CVE_DIR" "$CVE_PATCHES_COMMIT" common/cve
+  git_pin_sparse https://github.com/Bouteillepleine/kernel_patches "$NMS_PATCHES_DIR" "$NMS_PATCHES_COMMIT" common/cve experimental
   git_clone_pin https://github.com/KernelSU-Next/KernelSU-Next "$CACHE_DIR/KernelSU-Next" "$KSUN_COMMIT"
   git_clone_pin https://github.com/vc-teahouse/Baseband-guard "$CACHE_DIR/Baseband-guard" "$BBG_COMMIT"
 
@@ -252,13 +258,13 @@ host_fixes() {
 # A fix is applied when the tree lacks it. One that neither applies nor reverses is looked up in
 # the markers file of the set: the sublevel a fix starts to matter at, or a line only a fixed tree has.
 apply_cves() {
-  local dir="$CVE_DIR/common/cve/$KERNEL_VER" id f state mid mfile mkind mvalue
+  local dir="$NMS_PATCHES_DIR/common/cve/$KERNEL_VER" id f state mid mfile mkind mvalue
   local applied=0 present=0 older=0 nofit=""
   if [ ! -d "$dir" ]; then
     echo "none for $KERNEL_VER" > "$WORK_DIR/cve.txt"
     return 0
   fi
-  echo "[*] Applying CVE backports @ ${CVE_PATCHES_COMMIT:0:12}..."
+  echo "[*] Applying CVE backports @ ${NMS_PATCHES_COMMIT:0:12}..."
   cd "$COMMON_DIR"
   for id in $(find "$dir" -maxdepth 1 -name '*-CVE-*.patch' -printf '%f\n' | sed 's/\(\.v[0-9]*\)\{0,1\}\.patch$//' | sort -u); do
     case " $CVE_SKIP " in *" ${id#*-} "*) continue ;; esac
@@ -653,6 +659,20 @@ ${KSUVER}
 ${SUSVER}
 EOF
 
+  # Experimental and off by default. The patches are applied as published, without the per-tree
+  # adjustments their author makes in his own builds.
+  cd "$COMMON_DIR"
+  if [ "$BORE" = 1 ]; then
+    echo "[*] BORE=1: adding the BORE CPU scheduler..."
+    apply "$NMS_PATCHES_DIR/experimental/bore_${KERNEL_VER}.patch" --no-backup-if-mismatch
+    echo "CONFIG_SCHED_BORE=y" | add_config
+  fi
+  if [ "$ADIOS" = 1 ]; then
+    echo "[*] ADIOS=1: adding the ADIOS I/O scheduler..."
+    apply "$NMS_PATCHES_DIR/experimental/adios_ioscheduler_${KERNEL_VER}.patch" --no-backup-if-mismatch
+    echo "CONFIG_MQ_IOSCHED_ADIOS=y" | add_config
+  fi
+
   local rejects
   rejects="$(find "$COMMON_DIR/" "$KSUN_DIR" -name "*.rej")"
   [ -z "$rejects" ] || die "unresolved rejects:"$'\n'"$rejects"
@@ -745,7 +765,10 @@ WRAP
   "${mk[@]}" olddefconfig
   # Kconfig drops an option whose dependencies are not met without saying so.
   # RUST: a file that names a Rust toolchain builds a tree whose config asks for Rust.
-  for opt in KSU KSU_SUSFS ${RUST:+RUST}; do
+  local want="KSU KSU_SUSFS ${RUST:+RUST}"
+  [ "$BORE" != 1 ] || want="$want SCHED_BORE"
+  [ "$ADIOS" != 1 ] || want="$want MQ_IOSCHED_ADIOS"
+  for opt in $want; do
     grep -q "^CONFIG_$opt=y" "$out/.config" || die "CONFIG_$opt is not set in the final config"
   done
 
@@ -787,7 +810,10 @@ WRAP
         patch -p1 --forward < "$KERNEL_PATCHES_DIR/common/bbg/0001-Enable-volume-input-to-enable-bbg-efisp-patch.patch"
       fi ;;
   esac
-  local zip_name="AK3_${MODEL}${OS_VERSION:+_$OS_VERSION}_${KERNEL_FULL_VER}_KSUN_${KSUVER}_SuSFS_${SUSVER}.zip"
+  local extra=""
+  [ "$BORE" != 1 ] || extra="${extra}_BORE"
+  [ "$ADIOS" != 1 ] || extra="${extra}_ADIOS"
+  local zip_name="AK3_${MODEL}${OS_VERSION:+_$OS_VERSION}_${KERNEL_FULL_VER}_KSUN_${KSUVER}_SuSFS_${SUSVER}${extra}.zip"
   rm -f "$OUT_DIR/$zip_name"
   zip -r9 "$OUT_DIR/$zip_name" ./* -x "*.git*" -x "README.md" >/dev/null
 
@@ -804,6 +830,8 @@ kernel=$KERNEL_FULL_VER
 ksun=$KSUVER
 susfs=$SUSVER
 droidspaces=$DROIDSPACES
+bore=$BORE
+adios=$ADIOS
 source=$COMMON_REPO@$COMMON_COMMIT
 zip=$zip_name
 zip_sha256=$zip_sha

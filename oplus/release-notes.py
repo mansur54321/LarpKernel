@@ -117,13 +117,21 @@ out += [
 ]
 applied = [int(i['cve'].split()[0]) for i in infos if i.get('cve', '')[:1].isdigit()]
 if applied:
+    span = str(min(applied)) if min(applied) == max(applied) else f'{min(applied)} to {max(applied)}'
     out += [
         '',
-        f'[CVE fixes]({docs}/oplus/README.md#cve-fixes) from mainline went in where the source lacked them: {min(applied)} to {max(applied)} per kernel.',
+        f'[CVE fixes]({docs}/oplus/README.md#cve-fixes) from mainline went in where the source lacked them: {span} per kernel.',
     ]
 if all(i.get('kmi') for i in infos):
     out += [
         '',
         f'Each kernel passed the [KMI check]({docs}/oplus/README.md#kmi-check): the symbols that stock modules may import have the CRCs of the ABI reference in the source tree.',
+    ]
+extra = [name for key, name in (('bore', 'the BORE CPU scheduler'), ('adios', 'the ADIOS I/O scheduler'))
+         if any(i.get(key) == '1' for i in infos)]
+if extra:
+    out += [
+        '',
+        f'Experimental: these kernels carry {" and ".join(extra)}, see [Experimental schedulers]({docs}/oplus/README.md#experimental-schedulers).',
     ]
 print('\n'.join(out))
