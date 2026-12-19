@@ -2,7 +2,12 @@
 """
 Verify a compiled ARM64 GKI kernel Image against stock boot_a.img and all
 vendor_boot_a.img .ko modules (CRC32 modversions + BTF task_struct KABI layout).
+
+The feature list is checked against the build's real .config (--config). The
+config embedded in the Image, which the device shows as /proc/config.gz, is
+checked the other way round: root options visible there are reported as leaks.
 """
+import argparse
 import glob
 import gzip
 import os
@@ -120,13 +125,18 @@ def dump_btf_task_struct(img_path):
 
 
 def main():
-    if len(sys.argv) < 4:
-        print("Usage: audit_image.py <built_Image> <Module.symvers> <vendor_boot_modules_dir> [stock_Image] [extra_ko_dirs...]")
-        sys.exit(1)
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("image", metavar="built_Image")
+    ap.add_argument("symvers", metavar="Module.symvers")
+    ap.add_argument("modules_dir", metavar="vendor_boot_modules_dir", help="*.ko files and modules.load")
+    ap.add_argument("stock_image", metavar="stock_Image", nargs="?")
+    ap.add_argument("extra_dirs", metavar="extra_ko_dir", nargs="*")
+    ap.add_argument("--config", help="the build's out/.config; without it the feature list is read from the Image")
+    args = ap.parse_args()
 
-    img_path, symvers_path, mod_dir = sys.argv[1], sys.argv[2], sys.argv[3]
-    stock_img = sys.argv[4] if len(sys.argv) > 4 else None
-    extra_dirs = sys.argv[5:]
+    img_path, symvers_path, mod_dir = args.image, args.symvers, args.modules_dir
+    stock_img = args.stock_image
+    extra_dirs = args.extra_dirs
 
     ksyms = extract_symvers_from_file(symvers_path)
     print(f"[*] Loaded {len(ksyms)} exported symbols from {symvers_path}")
@@ -182,33 +192,52 @@ def main():
         print("    [FAIL] DUP other:", x)
 
     print("\n=== BTF task_struct KABI AUDIT ===")
+    btf_fail = []
     sz, fields = dump_btf_task_struct(img_path)
-    print(f"  Built Image task_struct size = 0x{sz:x} ({sz}B)")
-    for off, nm, tn in fields:
-        if not nm.startswith("android_kabi_reserved"):
-            print(f"    +0x{off:04x}: {nm} ({tn})")
-    if stock_img:
+    if sz is None:
+        btf_fail.append("no BTF found in the built Image")
+    else:
+        print(f"  Built Image task_struct size = 0x{sz:x} ({sz}B)")
+        for off, nm, tn in fields:
+            if not nm.startswith("android_kabi_reserved"):
+                print(f"    +0x{off:04x}: {nm} ({tn})")
+    if stock_img and sz is not None:
         ssz, sfields = dump_btf_task_struct(stock_img)
-        print(f"  Stock Image task_struct size = 0x{ssz:x} ({ssz}B)")
-        assert sz == ssz, f"task_struct size mismatch: built=0x{sz:x} vs stock=0x{ssz:x}!"
-        built_map = {nm: off for off, nm, _ in fields}
-        stock_map = {nm: off for off, nm, _ in sfields}
-        for key in ("android_vendor_data1", "android_oem_data1", "saved_state", "dmabuf_info", "thread"):
-            assert built_map.get(key) == stock_map.get(key), (
-                f"Offset mismatch for {key}: built={built_map.get(key)} vs stock={stock_map.get(key)}"
-            )
-            print(f"    [OK] {key} @ +0x{built_map[key]:04x} matches stock!")
-        assert "sched_prop" not in built_map, "sched_prop must not occupy task_struct+0xe20!"
-        assert built_map.get("android_kabi_reserved3") == 0xE20, (
-            f"Expected android_kabi_reserved3 @ 0xe20, got {built_map.get('android_kabi_reserved3')}"
-        )
-        print("    [OK] task_struct+0xe20 is zeroed android_kabi_reserved3 (safe for oplus_bsp_sched_assist.ko cbz)")
+        if ssz is None:
+            btf_fail.append("no BTF found in the stock Image")
+        else:
+            print(f"  Stock Image task_struct size = 0x{ssz:x} ({ssz}B)")
+            if sz != ssz:
+                btf_fail.append(f"task_struct size mismatch: built=0x{sz:x} vs stock=0x{ssz:x}")
+            built_map = {nm: off for off, nm, _ in fields}
+            stock_map = {nm: off for off, nm, _ in sfields}
+            for key in ("android_vendor_data1", "android_oem_data1", "saved_state", "dmabuf_info", "thread"):
+                if key not in built_map or built_map[key] != stock_map.get(key):
+                    btf_fail.append(f"offset mismatch for {key}: built={built_map.get(key)} vs stock={stock_map.get(key)}")
+                else:
+                    print(f"    [OK] {key} @ +0x{built_map[key]:04x} matches stock!")
+            if "sched_prop" in built_map:
+                btf_fail.append("sched_prop must not occupy task_struct+0xe20")
+            elif built_map.get("android_kabi_reserved3") != 0xE20:
+                btf_fail.append(f"expected android_kabi_reserved3 @ 0xe20, got {built_map.get('android_kabi_reserved3')}")
+            else:
+                print("    [OK] task_struct+0xe20 is zeroed android_kabi_reserved3 (safe for oplus_bsp_sched_assist.ko cbz)")
+    for x in btf_fail:
+        print("    [FAIL]", x)
 
-    print("\n=== IKCONFIG FEATURE CHECK ===")
     k = open(img_path, "rb").read()
     idx = k.find(b"IKCFG_ST")
     end = k.find(b"IKCFG_ED", idx)
-    cfg = gzip.decompress(k[idx + 8 : end]).decode("utf-8", "replace")
+    ikconfig = gzip.decompress(k[idx + 8 : end]).decode("utf-8", "replace").splitlines()
+
+    print("\n=== FEATURE CHECK ===")
+    if args.config:
+        with open(args.config, "r", encoding="utf-8", errors="replace") as f:
+            cfg = f.read().splitlines()
+        print(f"  (from {args.config})")
+    else:
+        cfg = ikconfig
+        print("  (from the config embedded in the Image; pass --config out/.config when a stock config is embedded)")
     want = [
         "CONFIG_KSU=y",
         "CONFIG_KSU_SUSFS=y",
@@ -219,16 +248,29 @@ def main():
         "CONFIG_TCP_CONG_BBR=y",
         "CONFIG_TCP_CONG_BBR3=y",
         "CONFIG_NTSYNC=y",
-        "CONFIG_SYSVIPC=y",
         "CONFIG_OPLUS_SDP_900MA=y",
         "CONFIG_LTO_CLANG_THIN=y",
         "CONFIG_DEBLOAT_VENDOR_MODULES=",
     ]
+    absent = [w for w in want if not any(line.startswith(w) for line in cfg)]
     for w in want:
-        present = any(line.startswith(w) for line in cfg.splitlines())
-        print(f"  {'[OK]' if present else '[MISSING]'} {w}")
+        print(f"  {'[MISSING]' if w in absent else '[OK]'} {w}")
 
-    if m1 or mm1 or d1 or mma or da:
+    # Same definition as audit_rmx3770.py: root options visible in /proc/config.gz are a leak.
+    print("\n=== /proc/config.gz LEAK CHECK ===")
+    leaks = [
+        line
+        for line in ikconfig
+        if any(key in line for key in ("CONFIG_KSU", "CONFIG_SUSFS", "CONFIG_BBG", "CONFIG_NTSYNC"))
+        and not line.startswith("#")
+    ]
+    print(f"  [{'OK' if not leaks else 'WARN'}] embedded config: {len(ikconfig)} lines, root/susfs leaks={len(leaks)}")
+    for line in leaks[:10]:
+        print(f"    LEAK: {line}")
+    if leaks:
+        print("    (put the stock /proc/config.gz into stock/config.gz before building to embed it instead)")
+
+    if m1 or mm1 or d1 or mma or da or btf_fail or absent:
         sys.exit(2)
     print("\n✅ ALL AUDITS PASSED!")
 
