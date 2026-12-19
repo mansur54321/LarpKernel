@@ -233,8 +233,10 @@ host_fixes() {
   if grep -q '\$(Q)\$(MAKE) -C \$(SUBCMD_SRC) OUTPUT=\$(abspath \$(dir \$@))\/ \$(abspath \$@)' tools/bpf/resolve_btfids/Makefile 2>/dev/null; then
     sed -i '/\$(Q)\$(MAKE) -C \$(SUBCMD_SRC) OUTPUT=\$(abspath \$(dir \$@))\/ \$(abspath \$@)/s//$(Q)$(MAKE) -C $(SUBCMD_SRC) EXTRA_CFLAGS="$(CFLAGS)" OUTPUT=$(abspath $(dir $@))\/ $(abspath $@)/' tools/bpf/resolve_btfids/Makefile
   fi
+  # host-subcmd-c89-loop: the line above hands -std=gnu89 to libsubcmd, and 5.15.94 to 5.15.104
+  # declare a loop variable there in the C99 way.
   local fix
-  for fix in host-libbpf-const.patch host-openssl4-no-engine.patch; do
+  for fix in host-libbpf-const.patch host-openssl4-no-engine.patch host-subcmd-c89-loop.patch; do
     if patch -p1 --forward --dry-run < "$REPO_DIR/lib/host-fixes/$fix" >/dev/null 2>&1; then
       patch -p1 --forward < "$REPO_DIR/lib/host-fixes/$fix" >/dev/null
       echo "  -> host fix $fix"
