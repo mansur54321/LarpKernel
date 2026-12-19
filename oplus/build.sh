@@ -50,6 +50,8 @@ ENV_DROIDSPACES="${DROIDSPACES:-}"
 ENV_UNAME_SUFFIX="${UNAME_SUFFIX:-}"
 LTO="thin"
 HMBIRD=0
+HMBIRD_DIR=""
+NTSYNC_COMPAT=""
 BBR3=1
 DROIDSPACES=1
 RUST=""
@@ -371,7 +373,8 @@ EOF
   fi
   if [ "$HMBIRD" = 1 ]; then
     local p
-    for p in "fengchi_${MODEL}_${OS_VERSION}.patch" overwriter.patch hmbird_config.patch; do
+    # HMBIRD_DIR: the fengchi patch for an older sublevel sits in a subfolder of kernel_patches.
+    for p in "${HMBIRD_DIR:+$HMBIRD_DIR/}fengchi_${MODEL}_${OS_VERSION}.patch" overwriter.patch hmbird_config.patch; do
       [ -f "$KERNEL_PATCHES_DIR/oneplus/hmbird/$p" ] || die "patch not found: oneplus/hmbird/$p"
       echo "  -> oneplus/hmbird/$p"
       sed 's/\r$//' "$KERNEL_PATCHES_DIR/oneplus/hmbird/$p" | patch -p1 --forward -F3
@@ -417,7 +420,7 @@ EOF
   done
 
   echo "[7/11] Applying NTSync and the Unicode fix..."
-  local ntsync="$common/ntsync/ntsync_compat_${KMI}_${OS_VERSION}.patch"
+  local ntsync="$common/ntsync/ntsync_compat_${NTSYNC_COMPAT:-${KMI}_${OS_VERSION}}.patch"
   [ -f "$ntsync" ] || ntsync="$common/ntsync/ntsync_compat_${KMI}.patch"
   if [ "$KMI" = "android16-6.12" ]; then
     rm -f include/uapi/linux/ntsync.h drivers/misc/ntsync.c
