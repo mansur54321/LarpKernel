@@ -20,7 +20,7 @@ One build script, one small file per kernel, every input pinned.
 
 | Kernels | Files | Kernel source | How far they were checked |
 | --- | --- | --- | --- |
-| [OnePlus phones and tablets on Android 14 to 16](./oplus/README.md#devices) | 171, for 59 models | [OnePlusOSS](https://github.com/OnePlusOSS) | Compiled, and all 171 zips read back. Release [`oplus-9`](https://github.com/mansur54321/LarpKernel/releases/tag/oplus-9) |
+| [OnePlus phones and tablets on Android 14 to 16](./oplus/README.md#devices) | 170, for 59 models | [OnePlusOSS](https://github.com/OnePlusOSS) | Compiled, and all 170 zips read back. Release [`oplus-9`](https://github.com/mansur54321/LarpKernel/releases/tag/oplus-9), which also holds an earlier build of `OP12-A17` |
 | [The same models on Android 17](./oplus/README.md#android-17), which ships as ColorOS 17 | 34 | OnePlusOSS where it reaches the kernel version of the firmware, the Android common kernel elsewhere | Compiled, and all 34 zips read back: each kernel reports the stock release string of its firmware |
 | [Generic GKI kernels](./oplus/README.md#generic-gki-files) for realme and OPPO phones | 33, one per kernel version | [Android common kernel](https://android.googlesource.com/kernel/common) | Compiled, and all 33 zips read back |
 | [OnePlus 12 on ColorOS 17](./op12-6.1.157) and [realme 11 Pro on realme UI 6](./rmx3770-6.6.118) | 2 folders, each with its own script | OnePlusOSS, Android common kernel | Audited against the stock vendor modules of the phone. The device pages say what was booted |
