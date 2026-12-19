@@ -763,11 +763,11 @@ WRAP
   # Symbol versions against the ABI reference of the tree, see kmi-check.py.
   local abi="" symvers="$COMMON_DIR/$out/vmlinux.symvers" kmi_line
   local f
-  for f in android/abi_gki_aarch64.stg android/abi_gki_aarch64.xml; do
+  for f in gki/aarch64/abi.stg android/abi_gki_aarch64.stg android/abi_gki_aarch64.xml; do
     if [ -f "$COMMON_DIR/$f" ]; then abi="$COMMON_DIR/$f"; break; fi
   done
   [ -f "$symvers" ] || symvers="$COMMON_DIR/$out/Module.symvers"
-  [ -n "$abi" ] || die "the tree has no ABI reference in android/"
+  [ -n "$abi" ] || die "the tree has no ABI reference (gki/aarch64/abi.stg, android/abi_gki_aarch64.stg or .xml)"
   [ -f "$symvers" ] || die "the build left no vmlinux.symvers"
   echo "[*] Checking symbol versions against ${abi#"$COMMON_DIR"/}..."
   if ! python3 "$ROOT_DIR/kmi-check.py" "$abi" "$symvers" --allow "$ROOT_DIR/kmi-allow.tsv" --device "$DEVICE" | tee "$WORK_DIR/kmi.log"; then

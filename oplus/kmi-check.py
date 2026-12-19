@@ -2,7 +2,8 @@
 """Compare the symbol versions of a built kernel with the ABI reference of its source tree.
 
 A GKI source tree carries the list of symbols that vendor modules may import, each with
-the CRC of its type signature: android/abi_gki_aarch64.stg, or .xml in older trees.
+the CRC of its type signature: gki/aarch64/abi.stg in 6.12, android/abi_gki_aarch64.stg
+before that, .xml in older trees.
 The build writes the CRC of every symbol vmlinux exports to vmlinux.symvers. A module
 built for the stock kernel loads only when the CRC of each symbol it imports is unchanged.
 

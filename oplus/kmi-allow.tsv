@@ -1,2 +1,3 @@
 # Symbols of the ABI reference whose CRC may differ from the reference.
 # symbol <TAB> device files, fnmatch globs separated by commas <TAB> why a stock module still loads
+lru_gen_caps	OP*	OnePlus trees declare it as a false static key when their CONT_PTE_HUGEPAGE option is on (mm/vmscan.c), and that option is on by default there. The CRC follows from the published source, not from a patch of this build. Traced on the sm6375 tree of the Nord CE4 Lite.
