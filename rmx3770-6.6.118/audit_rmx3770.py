@@ -121,7 +121,7 @@ def main():
     inter_mod_exports = set()
     for sub in ("vendor_boot", "vendor_dlkm", "system_dlkm"):
         d = os.path.join(args.modules_root, sub)
-        kos = sorted(glob.glob(os.path.join(d, "*.ko")))
+        kos = sorted(glob.glob(os.path.join(d, "**", "*.ko"), recursive=True))
         all_ko_data[sub] = []
         for ko in kos:
             imp, exp = parse_ko(ko)
