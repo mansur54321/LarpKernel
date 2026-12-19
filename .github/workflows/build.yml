@@ -111,6 +111,7 @@ jobs:
             echo "| SUSFS | $(info susfs) |"
             echo "| Source | \`$(info source)\` |"
             echo "| Release string | \`$(info uname)\` |"
+            echo "| KMI check | $(info kmi) |"
             echo "| Zip | \`$(info zip)\` |"
             echo "| SHA-256 | \`$(info zip_sha256)\` |"
           } >> "$GITHUB_STEP_SUMMARY"

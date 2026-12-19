@@ -10,8 +10,9 @@ Technical notes that the main page leaves out: how the sets of kernels differ, h
 | --- | --- | --- | --- |
 | HMBIRD scheduler patches | 13 models | no | no |
 | Droidspaces options (SysV IPC, PID and user namespaces) | on, except `OP12-A17` | off | off on the OnePlus 12, on for the realme 11 Pro |
-| `uname -r` | Stock shape. The Android 17 files carry the stock string of their firmware | Stock shape. `UNAME_SUFFIX` sets the exact string | The stock string |
+| `uname -r` | The string of a stock firmware build in 172 of 204 files, stock shape in the rest | Stock shape. `UNAME_SUFFIX` sets the exact string | The stock string |
 | Blacklist for OPlus security, telemetry and debug modules | yes | yes | OnePlus 12 |
+| Symbol CRCs checked against the ABI reference of the source tree | yes | yes | no |
 | Audit against the stock vendor modules | no | no | yes |
 | AVB-signed `boot.img` | no | no | realme 11 Pro |
 
@@ -42,6 +43,8 @@ A GKI kernel must keep the kernel module interface of the stock one, or the vend
 
 The results are on the device pages. The audit needs the modules and the BTF of a stock firmware, taken from the phone, so the lineup and the generic kernels have not been through it.
 
+The lineup and the generic kernels get a check that needs no phone: the build compares the CRC of every exported symbol with the ABI reference in the source tree and stops on a difference. The [lineup page](../oplus/README.md#kmi-check) says what it covers and what it does not.
+
 ## Repository layout
 
 ```
@@ -54,6 +57,10 @@ oplus/
   README.md              OnePlus models, Android 17, generic files
   realme.md, oppo.md     realme and OPPO models and their kernel versions
   release-notes.py       writes the title and the notes of a release
+  kmi-check.py           compares symbol CRCs of a build with the ABI reference of its tree
+  kmi-allow.tsv          symbols that may differ, with reasons
+  monitor.py             finds firmware kernels the repository does not cover
+  monitor-seen.tsv       OnePlus firmware kernels already dealt with
 op12-6.1.157/
   build.sh               pins, patch list, compile, AnyKernel3 zip
   audit_image.py         CRC, task_struct and config audit

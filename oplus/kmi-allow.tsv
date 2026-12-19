@@ -1,0 +1,2 @@
+# Symbols of the ABI reference whose CRC may differ from the reference.
+# symbol <TAB> device files, fnmatch globs separated by commas <TAB> why a stock module still loads

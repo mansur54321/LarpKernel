@@ -115,4 +115,9 @@ out += [
     '',
     f'Built by [this workflow run]({a.run_url}) from commit `{a.commit}`. Kernel source, KernelSU-Next, SUSFS and the compilers are pinned in [`oplus/`]({docs}/oplus). `SHA256SUMS` holds the checksum of every zip.',
 ]
+if all(i.get('kmi') for i in infos):
+    out += [
+        '',
+        f'Each kernel passed the [KMI check]({docs}/oplus/README.md#kmi-check): the symbols that stock modules may import have the CRCs of the ABI reference in the source tree.',
+    ]
 print('\n'.join(out))

@@ -53,6 +53,8 @@ for conf in "${confs[@]}"; do
   if [ "$common_new" != "$common_old" ] || [ "$modules_new" != "$modules_old" ]; then
     sed -i -e "s/^COMMON_COMMIT=.*/COMMON_COMMIT=\"$common_new\"/" \
       -e "s/^MODULES_COMMIT=.*/MODULES_COMMIT=\"$modules_new\"/" "$conf"
+    # UNAME_SUFFIX names the commit of one firmware build. It does not describe the new pin.
+    [ "$common_new" = "$common_old" ] || sed -i -e '/^# The release string of /d' -e '/^UNAME_SUFFIX=/d' "$conf"
     echo "$device: common ${common_old:0:12} -> ${common_new:0:12}, modules ${modules_old:0:12} -> ${modules_new:0:12}"
     moved=$((moved + 1))
   fi

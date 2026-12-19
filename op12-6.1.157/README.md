@@ -122,7 +122,9 @@ Compared with the published release, the rebuild has the same embedded BTF, byte
 
 Both were observed on a phone that runs the published release.
 
-- `bluetooth.ko` from `system_dlkm` wants `sk_filter_trim_cap` with CRC `0xf5845708`, the kernel exports `0x43b2b8f0`. The module is not loaded, and neither are `rfcomm`, `hidp`, `btqca`, `hci_uart`, `btbcm` and `btsdio`, which depend on it. Bluetooth was switched on on that phone and the Qualcomm `btpower` driver was loaded. What depends on the in-kernel Bluetooth stack was not tested.
+- `bluetooth.ko` from `system_dlkm` wants `sk_filter_trim_cap` with CRC `0xf5845708`, the published release exports `0x43b2b8f0`. The module is not loaded, and neither are `rfcomm`, `hidp`, `btqca`, `hci_uart`, `btbcm` and `btsdio`, which depend on it. Bluetooth was switched on on that phone and the Qualcomm `btpower` driver was loaded. What depends on the in-kernel Bluetooth stack was not tested.
+
+  The cause was found on 2026-12-20: `CONFIG_BPF_STREAM_PARSER=y` adds members to `struct sk_psock`, and the CRC of every symbol whose signature reaches that struct changes with it. `build.sh` no longer sets the option. The kernel that [`oplus/build.sh OP12-A17`](../oplus/README.md) builds from the same pins was put through the audit on that day: no CRC mismatch in any of the 642 modules, `bluetooth.ko` included. That kernel was not flashed, and the published release is the older build.
 - `oplus_bsp_game_opt.ko`, `oplus_bsp_mm_ermreclaimd.ko` and `oplus_bsp_sched_ext.ko` import vendor hooks this kernel does not export (`android_vh_scx_*`, `android_vh_lru_gen_*`, `android_vh_mglru_*` and others). They are not loaded.
 
 ## Flash

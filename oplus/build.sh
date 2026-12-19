@@ -492,10 +492,8 @@ CONFIG_IP_NF_TARGET_TTL=y
 CONFIG_IP6_NF_TARGET_HL=y
 CONFIG_IP6_NF_MATCH_HL=y
 EOF
-  case "$KERNEL_VER:$PLATFORM" in
-    6.12:*|*:mt*) ;;
-    *) echo "CONFIG_BPF_STREAM_PARSER=y" | add_config ;;
-  esac
+  # No CONFIG_BPF_STREAM_PARSER: it adds members to struct sk_psock, which changes the CRC of
+  # sk_filter_trim_cap and four more KMI symbols, and the stock bluetooth.ko then does not load.
   add_config <<EOF
 CONFIG_IP_SET=y
 CONFIG_IP_SET_MAX=65534
@@ -708,6 +706,21 @@ WRAP
   [ -f "$img" ] || die "the build finished without $img"
   [ "$(stat -c %s "$img")" -ge 6102400 ] || die "$img is too small to be a kernel"
 
+  # Symbol versions against the ABI reference of the tree, see kmi-check.py.
+  local abi="" symvers="$COMMON_DIR/$out/vmlinux.symvers" kmi_line
+  local f
+  for f in android/abi_gki_aarch64.stg android/abi_gki_aarch64.xml; do
+    if [ -f "$COMMON_DIR/$f" ]; then abi="$COMMON_DIR/$f"; break; fi
+  done
+  [ -f "$symvers" ] || symvers="$COMMON_DIR/$out/Module.symvers"
+  [ -n "$abi" ] || die "the tree has no ABI reference in android/"
+  [ -f "$symvers" ] || die "the build left no vmlinux.symvers"
+  echo "[*] Checking symbol versions against ${abi#"$COMMON_DIR"/}..."
+  if ! python3 "$ROOT_DIR/kmi-check.py" "$abi" "$symvers" --allow "$ROOT_DIR/kmi-allow.tsv" --device "$DEVICE" | tee "$WORK_DIR/kmi.log"; then
+    die "KMI check failed: a stock module that imports one of these symbols would not load"
+  fi
+  kmi_line="$(head -n1 "$WORK_DIR/kmi.log" | sed 's/^kmi-check: //')"
+
   echo "[*] Packaging the AnyKernel3 zip..."
   cp "$img" "$AK3_DIR/Image"
   cp "$META_FILE" "$AK3_DIR/"
@@ -742,6 +755,7 @@ zip=$zip_name
 zip_sha256=$zip_sha
 image_sha256=$img_sha
 uname=$uname_line
+kmi=$kmi_line
 EOF
   echo "============================================"
   echo "BUILD COMPLETE: $DEVICE"
@@ -749,6 +763,7 @@ EOF
   echo "  ZIP SHA256:   $zip_sha"
   echo "  Image SHA256: $img_sha"
   echo "  Uname:        $uname_line"
+  echo "  KMI:          $kmi_line"
   echo "============================================"
 }
 

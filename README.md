@@ -84,7 +84,7 @@ LarpKernel is build and audit tooling. The kernel features and the data come fro
 | [susfs4ksu](https://gitlab.com/simonpunk/susfs4ksu) | simonpunk | hiding root from userspace |
 | [kernel_patches](https://github.com/WildKernels/kernel_patches), [OnePlus_KernelSU_SUSFS](https://github.com/WildKernels/OnePlus_KernelSU_SUSFS), [GKI_KernelSU_SUSFS](https://github.com/WildKernels/GKI_KernelSU_SUSFS) | WildKernels (TheWildJames and contributors) | SUSFS fix patches, BBRv3 and NTSync backports, optimisation patches, the SUSFS source-compat scripts, the toolchain cache, the device table of the OnePlus lineup for Android 14 to 16 |
 | [oem-kernel-build-version](https://github.com/luigimak/oem-kernel-build-version) | luigimak | the kernel release strings of OnePlus, realme and OPPO firmware: which kernel each Android 17 build runs, and the lists of realme and OPPO models and versions |
-| [OnePlus-KsuNext_NMS](https://github.com/Bouteillepleine/OnePlus-KsuNext_NMS) | Bouteillepleine | two choices of source tree for the Android 17 files, named on the lineup page |
+| [OnePlus-KsuNext_NMS](https://github.com/Bouteillepleine/OnePlus-KsuNext_NMS) | Bouteillepleine | two choices of source tree for the Android 17 files, named on the lineup page; the idea of checking symbol CRCs against the ABI reference of the source tree |
 | [Baseband-guard](https://github.com/vc-teahouse/Baseband-guard) | vc-teahouse | write protection for modem and bootloader partitions |
 | [Droidspaces-OSS](https://github.com/ravindu644/Droidspaces-OSS) | ravindu644 | SysV IPC patch that keeps the `task_struct` ABI |
 | [AnyKernel3](https://github.com/osm0sis/AnyKernel3) | osm0sis, WildKernels fork | flashable zip |

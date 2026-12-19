@@ -178,6 +178,17 @@ The draft gets its title and notes from [`release-notes.py`](./release-notes.py)
 
 Each file is its own job on a standard `ubuntu-24.04` runner. On 2026-12-19 a job took 12 to 32 minutes, and a run of all 171 files took 1 hour 27 minutes with 40 jobs running at a time. The 67 Android 17 and generic files took 45 minutes. The zip and a `.info` file with its hashes are kept as the artifact `kernel-<DEVICE>`. A draft release is visible only to the repository owner until it is published by hand.
 
+## Monitor
+
+The workflow [Kernel monitor](../.github/workflows/monitor.yml) runs once a week and opens an issue, or updates the open one, when it finds any of these:
+
+- a kernel version in realme or OPPO firmware that has no generic file;
+- a OnePlus model with a kernel version, under some Android version, that [`monitor-seen.tsv`](./monitor-seen.tsv) does not list;
+- a OnePlusOSS branch whose head moved away from the pin of a device file;
+- a SUSFS branch for `android17-6.18`.
+
+[`monitor.py`](./monitor.py) does the first two from a copy of [oem-kernel-build-version](https://github.com/luigimak/oem-kernel-build-version). Once the new kernels have their files, `python3 monitor.py <data dir> --accept` rewrites `monitor-seen.tsv`.
+
 ## Build locally
 
 ```bash
@@ -196,7 +207,7 @@ Host tools: the same as for the OnePlus 12 build, listed in the [main README](..
 | `DROIDSPACES=0` | `1` | Leaves `SYSVIPC`, `DEVTMPFS`, `POSIX_MQUEUE`, `PID_NS`, `USER_NS` and `MACVLAN` as in the stock config. With them on, `/proc/filesystems` and `/proc/self/ns` differ from stock, which an app can read |
 | `UNAME_SUFFIX=...` | see below | What follows `-<android release>-` in `uname -r` |
 
-`uname -r` has the shape the stock kernels have, `6.6.89-android15-8-o-g<commit>-4k`: the KMI generation from the source tree and the first 12 digits of the pinned OnePlusOSS commit. The commit differs from the one in the stock firmware, because OnePlus builds from an internal tree. When you know the stock string of a firmware, set `UNAME_SUFFIX` in the device file, as the Android 17 files do, or in the environment for one build.
+`uname -r` is the release string of a stock firmware build wherever the firmware database has a build of that model with the same Android version and kernel version: 172 of the 204 OnePlus files have it in `UNAME_SUFFIX`, with the firmware named in the comment above the line. The other 32 files, and the generic ones, get the shape of a stock string, `6.6.89-android15-8-o-g<commit>-4k`, with the KMI generation from the source tree and the first 12 digits of the pinned commit. `./update-pins.sh` removes `UNAME_SUFFIX` from a file whose kernel source it moves, because the string names the commit of one firmware build.
 
 ## What a build contains
 
@@ -212,6 +223,12 @@ The steps of `build.sh`, in order:
 8. A `/proc/config.gz` that does not list `TCP_CONG_ADVANCED` and `IP6_NF_NAT`, and the vendor module blacklist.
 
 Kconfig drops an option whose dependencies are not met without saying so. The script stops a build whose final config has no `CONFIG_KSU` or `CONFIG_KSU_SUSFS`, or no `CONFIG_RUST` when the device file names a Rust toolchain.
+
+### KMI check
+
+A module of the stock firmware loads only when every kernel symbol it imports has the CRC the module was built with. A GKI source tree lists those symbols with their CRCs in `android/abi_gki_aarch64.stg` (`.xml` in older trees). After the compile, [`kmi-check.py`](./kmi-check.py) compares that list with `vmlinux.symvers` of the build, and the build stops when a symbol has another CRC. An exception needs a line in [`kmi-allow.tsv`](./kmi-allow.tsv) with the reason. The check does not cover two things: the symbols that GKI modules export, because the build compiles no modules, and whatever a vendor added to its stock kernel beyond the published source.
+
+The first run of the check found a defect. `CONFIG_BPF_STREAM_PARSER=y`, taken over from the WildKernels build, adds members to `struct sk_psock`. That changed the CRC of `sk_filter_trim_cap` and of four more symbols, and the stock `bluetooth.ko` imports the first one. The option is no longer set.
 
 Two things the WildKernels builds do are left out: prebuilt `.ko` files are not embedded through the module overlay, and the USB-ADB gate is not applied.
 
