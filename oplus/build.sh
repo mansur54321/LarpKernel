@@ -545,6 +545,9 @@ EOF
   # MediaTek trees take cpio and tar for the kheaders archive from tools/build/,
   # where only their own build system puts them.
   sed -i -E 's#^(cpio|tar)=\$(abs_)?srctree/tools/build/(cpio|tar)$#\1=\3#' kernel/gen_kheaders.sh
+  # CC_CAN_LINK and CC_CAN_LINK_STATIC ask whether this host can link arm64 user programs.
+  # An Image build links none; a fixed answer keeps the config the same on every host.
+  printf '#!/bin/sh\nexit 1\n' > scripts/cc-can-link.sh
   apply "$common/fake_config.patch"
   echo "CONFIG_DEBLOAT_VENDOR_MODULES=\"${BLACKLIST_MODULES},oplus_network_tuning,oplus_networks_tuning\"" | add_config
   if version_lt "$KERNEL_VER" 5.16; then
@@ -613,6 +616,9 @@ WRAP
     | clang --target=aarch64-linux-gnu -O2 -mllvm -regalloc-enable-advisor=release -x c - -c -o /dev/null 2>/dev/null; then
     kcflags="-mllvm -regalloc-enable-advisor=release"
   fi
+  # clang turns outline atomics on by itself when the host has an arm64 GCC installed.
+  # The kernel does not use them, but the attribute changes every ThinLTO module hash.
+  kcflags="$kcflags -mno-outline-atomics"
   export KCFLAGS="${kcflags} $map $mpmap $fpmap -no-canonical-prefixes -fdiagnostics-color=never -Qunused-arguments -Wno-unused-command-line-argument -D__ANDROID_COMMON_KERNEL__ -Wno-error -pipe ${KCFLAGS_EXTRA} -O2"
   export KCPPFLAGS="$map $mpmap $fpmap -DCONFIG_OPTIMIZE_INLINING"
   local fake_disable="CONFIG_TCP_CONG_ADVANCED CONFIG_IP6_NF_NAT"
