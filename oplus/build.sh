@@ -154,7 +154,7 @@ ensure_toolchains() {
 }
 
 ensure_sources() {
-  require_tools git curl tar gzip patch python3 zip sha256sum make bc sed awk strings
+  require_tools git curl tar gzip patch python3 zip sha256sum make bc sed awk strings cpio
 
   ensure_toolchains
   fetch_verified "$TOOLCHAIN_URL/AnyKernel3-$AK3_REV.tar.gz" "$CACHE_DIR/dl/AnyKernel3-$AK3_REV.tar.gz" \
@@ -541,6 +541,9 @@ EOF
   if [ "$KERNEL_VER" = "5.10" ] && [[ "$PLATFORM" == mt* ]]; then
     sed -i '/obj-y.*gpueb/d' drivers/gpu/mediatek/Makefile
   fi
+  # MediaTek trees take cpio and tar for the kheaders archive from tools/build/,
+  # where only their own build system puts them.
+  sed -i -E 's#^(cpio|tar)=\$(abs_)?srctree/tools/build/(cpio|tar)$#\1=\3#' kernel/gen_kheaders.sh
   apply "$common/fake_config.patch"
   echo "CONFIG_DEBLOAT_VENDOR_MODULES=\"${BLACKLIST_MODULES},oplus_network_tuning,oplus_networks_tuning\"" | add_config
   if version_lt "$KERNEL_VER" 5.16; then
