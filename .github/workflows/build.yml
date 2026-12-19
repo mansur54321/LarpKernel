@@ -134,6 +134,12 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: oplus/release-notes.py
+          sparse-checkout-cone-mode: false
+
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: kernel-*
@@ -149,24 +155,11 @@ jobs:
           COMMIT: ${{ github.sha }}
         run: |
           set -euo pipefail
+          notes=(python3 oplus/release-notes.py dist --repo "$GH_REPO" --tag "$TAG" --run-url "$RUN_URL" --commit "$COMMIT")
+          "${notes[@]}" > notes.md
+          title="$("${notes[@]}" --title)"
           cd dist
-          shopt -s nullglob
-          infos=( *.info )
-          [ "${#infos[@]}" -gt 0 ] || { echo "::error::no build produced a zip"; exit 1; }
-          info() { sed -n "s/^$2=//p" "$1"; }
-          {
-            echo "Built by [this workflow run]($RUN_URL) from commit \`$COMMIT\`: kernel source, KernelSU-Next and SUSFS, every input pinned in \`oplus/\`."
-            echo
-            echo "The images are compiled, not booted: nobody has flashed a build from this run unless a line below says so. Keep a copy of your stock \`boot\` image before you flash."
-            echo
-            echo "| Device | OS | Kernel | KernelSU-Next | SUSFS | SHA-256 of the zip |"
-            echo "| --- | --- | --- | --- | --- | --- |"
-            for f in "${infos[@]}"; do
-              os="$(info "$f" os)"
-              echo "| $(info "$f" device) | ${os:-any} | \`$(info "$f" kernel)\` | $(info "$f" ksun) | $(info "$f" susfs) | \`$(info "$f" zip_sha256)\` |"
-            done
-          } > ../notes.md
           sha256sum -- *.zip > SHA256SUMS
-          gh release create "$TAG" --draft --target "$COMMIT" \
-            --title "OPlus kernels, run $TAG (${#infos[@]} devices)" --notes-file ../notes.md \
+          # The links in the notes point at the tag and start to work when the draft is published.
+          gh release create "$TAG" --draft --target "$COMMIT" --title "$title" --notes-file ../notes.md \
             -- *.zip SHA256SUMS

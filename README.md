@@ -14,41 +14,69 @@ One build script, one small file per kernel, every input pinned.
 ![KernelSU-Next uapi 7](https://img.shields.io/badge/KernelSU--Next-uapi_7-24292f?style=flat-square)
 ![SUSFS v2.4.0](https://img.shields.io/badge/SUSFS-v2.4.0-24292f?style=flat-square)
 
+[Find your kernel](#find-your-kernel) · [Install](#install) · [Downloads](https://github.com/mansur54321/LarpKernel/releases) · [Build](#build) · [Credits](#credits)
+
 </div>
+
+> [!WARNING]
+> Compiled is not booted. Outside the two [device folders](#what-is-here), no kernel here has run on a phone, and none was compared with the vendor modules of a stock firmware. Keep the stock `boot` image of your firmware at hand before you flash one.
+
+## Find your kernel
+
+A kernel fits a phone when it has the version the firmware runs.
+
+**1. Read the version on the phone.**
+
+```console
+$ adb shell uname -r
+6.6.89-android15-8-o-g…-4k
+```
+
+This phone runs version `6.6.89` of the kernel line `android15-6.6`.
+
+**2. Pick the file of your brand.**
+
+| Phone | Take the file | Models |
+| --- | --- | --- |
+| OnePlus | `OP13-A16-6.6.89`: your model, Android version and kernel version | [OnePlus table](./oplus/README.md#devices) |
+| realme, OPPO | `GKI-android15-6.6.89`: your kernel line and version | [realme table](./oplus/realme.md), [OPPO table](./oplus/oppo.md) |
+| OnePlus 12 on ColorOS 17, realme 11 Pro | The audited build of the device folder | [OnePlus 12](./op12-6.1.157), [realme 11 Pro](./rmx3770-6.6.118) |
+
+The realme and OPPO pages also say what is known about unlocking the bootloader, which has to come first.
+
+**3. Download the zip.** The notes of each [release](https://github.com/mansur54321/LarpKernel/releases) have a table with one link per model and version.
+
+The installer in every zip reads the kernel in the `boot` partition. It stops when the `androidNN` part differs, or when the zip holds an older kernel than the phone runs, and lets a newer one through.
 
 ## What is here
 
-| Kernels | Files | Kernel source | How far they were checked |
+| Kernels | Files | Download | How far they were checked |
 | --- | --- | --- | --- |
-| [OnePlus phones and tablets on Android 14 to 16](./oplus/README.md#devices) | 170, for 59 models | [OnePlusOSS](https://github.com/OnePlusOSS) | Compiled, and all 170 zips read back. Release [`oplus-9`](https://github.com/mansur54321/LarpKernel/releases/tag/oplus-9), which also holds an earlier build of `OP12-A17` |
-| [The same models on Android 17](./oplus/README.md#android-17), which ships as ColorOS 17 | 34 | OnePlusOSS where it reaches the kernel version of the firmware, the Android common kernel elsewhere | Compiled, and all 34 zips read back: each kernel reports the stock release string of its firmware |
-| [Generic GKI kernels](./oplus/README.md#generic-gki-files) for realme and OPPO phones | 33, one per kernel version | [Android common kernel](https://android.googlesource.com/kernel/common) | Compiled, and all 33 zips read back |
-| [OnePlus 12 on ColorOS 17](./op12-6.1.157) and [realme 11 Pro on realme UI 6](./rmx3770-6.6.118) | 2 folders, each with its own script | OnePlusOSS, Android common kernel | Audited against the stock vendor modules of the phone. The device pages say what was booted |
+| [OnePlus on Android 14 to 16](./oplus/README.md#devices) | 170, for 59 models | [`oplus-9`](https://github.com/mansur54321/LarpKernel/releases/tag/oplus-9) | Compiled, every zip read back |
+| [OnePlus on Android 17](./oplus/README.md#android-17), which ships as ColorOS 17 | 34 | [`oplus-17`](https://github.com/mansur54321/LarpKernel/releases/tag/oplus-17) | Compiled, every zip read back: each kernel reports the stock release string of its firmware |
+| [Generic GKI](./oplus/README.md#generic-gki-files) for realme and OPPO | 35, one per kernel version | [`oplus-17`](https://github.com/mansur54321/LarpKernel/releases/tag/oplus-17) | Compiled, every zip read back |
+| [OnePlus 12 on ColorOS 17](./op12-6.1.157), [realme 11 Pro on realme UI 6](./rmx3770-6.6.118) | 2 folders, each with its own script | their own releases | Audited against the stock vendor modules of the phone. The device pages say what was booted |
 
-Compiled is not booted. Outside the two device folders, no kernel here has run on a phone, and none was compared with the vendor modules of a stock firmware. Keep the stock `boot` image of your firmware at hand before you flash one.
+Read back means that the zip was downloaded from the release, its checksum compared, and the release string and the config read from the kernel image inside.
 
-## Which kernel fits a phone
+The source is [OnePlusOSS](https://github.com/OnePlusOSS) for the OnePlus files, and the [Android common kernel](https://android.googlesource.com/kernel/common) for the generic files and for the Android 17 files whose kernel version OnePlus has not published.
 
-`adb shell uname -r` prints the kernel the phone runs, for example `6.6.89-android15-8-o-g…-4k`: version 6.6.89 of the `android15-6.6` line.
+## What a kernel contains
 
-| Phone | Take |
+| Part | What it is |
 | --- | --- |
-| OnePlus | The file of your model and Android version with the same kernel version, such as `OP13-A16-6.6.89`. [Table of models](./oplus/README.md#devices) |
-| realme | The generic file of that version, such as `GKI-android15-6.6.89`. [Table of models](./oplus/realme.md), with what is known about unlocking each bootloader |
-| OPPO | The generic file of that version. There is no table of OPPO models |
-| OnePlus 12 on ColorOS 17, realme 11 Pro | The build of the device folder, which has the audit |
+| [KernelSU-Next](https://github.com/KernelSU-Next/KernelSU-Next) | Root, built into the kernel |
+| [SUSFS](https://gitlab.com/simonpunk/susfs4ksu) v2.4.0 | Hides root from userspace |
+| [Baseband-guard](https://github.com/vc-teahouse/Baseband-guard) | Write-protects the modem and bootloader partitions |
+| BBR and BBRv3 | TCP congestion control. BBR only on 6.12 |
+| CAKE and other qdiscs, IP sets, IPv6 NAT, TTL and HL targets | Traffic shaping and firewall options |
+| NTSync | The Windows NT synchronisation driver that Wine uses |
+| Also | The Unicode path fix and the WildKernels optimisation patch set |
 
-The installer in every zip reads the kernel in the `boot` partition. It stops when the `androidNN` part differs, or when the zip holds an older kernel than the phone runs, and lets a newer one through. The bootloader has to be unlocked first.
+<details>
+<summary>Where the three sets of kernels differ</summary>
 
-## What the kernels contain
-
-- [KernelSU-Next](https://github.com/KernelSU-Next/KernelSU-Next) built in, with [SUSFS](https://gitlab.com/simonpunk/susfs4ksu) v2.4.0.
-- [Baseband-guard](https://github.com/vc-teahouse/Baseband-guard), which write-protects the modem and bootloader partitions.
-- BBR and BBRv3 (BBR only on 6.12), CAKE and other qdiscs, IP sets, IPv6 NAT, TTL and HL targets.
-- NTSync and the Unicode path fix.
-- The WildKernels optimisation patch set.
-
-The sets differ in a few places:
+<br>
 
 | | OnePlus model files | Generic files | Device folders |
 | --- | --- | --- | --- |
@@ -59,17 +87,22 @@ The sets differ in a few places:
 | Audit against the stock vendor modules | no | no | yes |
 | AVB-signed `boot.img` | no | no | realme 11 Pro |
 
+</details>
+
 Each page lists the details: [lineup](./oplus/README.md#what-a-build-contains), [OnePlus 12](./op12-6.1.157/README.md), [realme 11 Pro](./rmx3770-6.6.118/README.md).
 
-## Download and flash
+## Install
 
-Prebuilt archives are on the [Releases](https://github.com/mansur54321/LarpKernel/releases) page, each release with a `SHA256SUMS` file. A kernel that is in no release can be built with the workflow in a fork, or locally.
+1. Unlock the bootloader. Without that, no custom kernel boots.
+2. Update KernelSU-Next Manager and `ksud` to a `uapi: 7` build (`33762` or newer). Older managers do not talk to these kernels.
+3. Back up the `boot` partition of the active slot.
+4. Download the zip and compare it with the `SHA256SUMS` file of its release.
+5. Flash the AnyKernel3 zip with Kernel Flasher.
 
-1. Update KernelSU-Next Manager and `ksud` to a `uapi: 7` build (`33762` or newer). Older managers do not talk to these kernels.
-2. Back up the `boot` partition of the active slot.
-3. Flash the AnyKernel3 zip with Kernel Flasher.
+> [!CAUTION]
+> On a MediaTek phone, do not flash a bare `boot.img` with `fastboot`. The MediaTek bootloader refuses a `boot` image without an AVB hash footer: see the [LK note](./rmx3770-6.6.118/README.md#mediatek-lk-and-avb). The realme 11 Pro build writes a signed `boot_*_avb.img` for that case.
 
-On a MediaTek phone, do not flash a bare `boot.img` with `fastboot`. The MediaTek bootloader refuses a `boot` image without an AVB hash footer: see the [LK note](./rmx3770-6.6.118/README.md#mediatek-lk-and-avb). The realme 11 Pro build writes a signed `boot_*_avb.img` for that case.
+A kernel that is in no release can be built with the workflow in a fork, or locally.
 
 ## Build
 
@@ -90,7 +123,12 @@ gh workflow run build.yml -f devices="OP13-* GKI-android15-*" -f release=true
 
 Host tools: `bash`, `git`, `curl`, `tar`, `gzip`, `zip`, `patch`, `make`, `bc`, `bison`, `flex`, `perl`, `python3`, OpenSSL and libelf with headers. The realme 11 Pro build also needs `bpftool`, `mkbootimg`, and stock files from the phone in `stock/` ([which ones](./rmx3770-6.6.118/README.md#stock-files)). Tested on an Arch-based host with glibc 2.44 and OpenSSL 4, and on the `ubuntu-24.04` runner of GitHub Actions; the patches in `lib/host-fixes/` are for host tools and do not reach the kernel image.
 
-### Inputs are pinned
+## Reference
+
+<details>
+<summary>Inputs are pinned</summary>
+
+<br>
 
 - Git inputs (kernel source, KernelSU-Next, SUSFS, WildKernels patches, Baseband-guard, the AOSP toolchain for the realme 11 Pro build) are fetched by full commit SHA.
 - Downloaded files (compiler archives, AnyKernel3, single patches and scripts) are checked against a SHA-256.
@@ -101,7 +139,12 @@ Two clean builds are still not bit-identical, because the kernel generates a new
 
 Compared with the published OnePlus 12 release, a rebuild has the same embedded BTF, byte for byte, and the same config except `CONFIG_CC_CAN_LINK_STATIC`, which the host decides. The code is not identical. The release was built before the inputs were pinned, and the cause was not traced.
 
-## Audits
+</details>
+
+<details>
+<summary>Audits</summary>
+
+<br>
 
 A GKI kernel must keep the kernel module interface of the stock one, or the vendor modules in `vendor_boot` and `vendor_dlkm` stop loading and the phone does not boot. Each of the two device folders has a script that checks this before anything is flashed:
 
@@ -111,7 +154,12 @@ A GKI kernel must keep the kernel module interface of the stock one, or the vend
 
 The results are on the device pages. The audit needs the modules and the BTF of a stock firmware, taken from the phone, so the lineup and the generic kernels have not been through it.
 
-## Repository layout
+</details>
+
+<details>
+<summary>Repository layout</summary>
+
+<br>
 
 ```
 oplus/
@@ -121,7 +169,8 @@ oplus/
   toolchains.sha256      checksums of the compiler archives
   update-pins.sh         moves the OnePlusOSS pins to the current branch heads
   README.md              OnePlus models, Android 17, generic files
-  realme.md              realme models, their kernel versions, bootloader unlock
+  realme.md, oppo.md     realme and OPPO models, their kernel versions, bootloader unlock
+  release-notes.py       writes the title and the notes of a release
 op12-6.1.157/
   build.sh               pins, patch list, compile, AnyKernel3 zip
   audit_image.py         CRC, task_struct and config audit
@@ -136,6 +185,8 @@ lib/host-fixes/          host tool fixes for new glibc, OpenSSL 4 and old trees
 ```
 
 `cache/`, `work/`, `dist/`, `stock/` and `keys/` are created next to `build.sh` and are not committed.
+
+</details>
 
 ## Adding a kernel
 
@@ -153,7 +204,7 @@ LarpKernel is build and audit tooling. The kernel features and the data come fro
 | [KernelSU-Next `dev-susfs`](https://github.com/pershoot/KernelSU-Next) | pershoot | KernelSU-Next with SUSFS built in, realme 11 Pro build |
 | [susfs4ksu](https://gitlab.com/simonpunk/susfs4ksu) | simonpunk | hiding root from userspace |
 | [kernel_patches](https://github.com/WildKernels/kernel_patches), [OnePlus_KernelSU_SUSFS](https://github.com/WildKernels/OnePlus_KernelSU_SUSFS), [GKI_KernelSU_SUSFS](https://github.com/WildKernels/GKI_KernelSU_SUSFS) | WildKernels (TheWildJames and contributors) | SUSFS fix patches, BBRv3 and NTSync backports, optimisation patches, the SUSFS source-compat scripts, the toolchain cache, the device table of the OnePlus lineup for Android 14 to 16 |
-| [oem-kernel-build-version](https://github.com/luigimak/oem-kernel-build-version) | luigimak | the kernel release strings of OnePlus, realme and OPPO firmware: which kernel each Android 17 build runs, and the list of realme models and versions |
+| [oem-kernel-build-version](https://github.com/luigimak/oem-kernel-build-version) | luigimak | the kernel release strings of OnePlus, realme and OPPO firmware: which kernel each Android 17 build runs, and the lists of realme and OPPO models and versions |
 | [OnePlus-KsuNext_NMS](https://github.com/Bouteillepleine/OnePlus-KsuNext_NMS) | Bouteillepleine | two choices of source tree for the Android 17 files, named on the lineup page |
 | [Baseband-guard](https://github.com/vc-teahouse/Baseband-guard) | vc-teahouse | write protection for modem and bootloader partitions |
 | [Droidspaces-OSS](https://github.com/ravindu644/Droidspaces-OSS) | ravindu644 | SysV IPC patch that keeps the `task_struct` ABI |
