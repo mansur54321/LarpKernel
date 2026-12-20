@@ -583,12 +583,14 @@ EOF
   if [ "$DROIDSPACES" = 1 ]; then
     echo "[9/11] Adding Droidspaces support (SysV IPC without a KMI break, namespaces)..."
     local ds="$common/droidspaces"
-    case "$PLATFORM" in
-      sm8850|sm8845)
+    # 6.12 makes the symbol CRCs with gendwarfksyms, and only the variant written for it keeps them:
+    # with the 6_7_8 one, every symbol whose types reach task_struct gets another CRC.
+    case "$KMI:$PLATFORM" in
+      android16-6.12:*)
         apply "$ds/fix_sysvipc_kabi_a16-6.12.patch" ;;
-      sm8550|sm7550)
+      *:sm8550|*:sm7550)
         apply "$ds/fix_sysvipc_kabi_1_2_3.patch" ;;
-      sm8450|sm8475|mt6895|mt6983|mt6789)
+      *:sm8450|*:sm8475|*:mt6895|*:mt6983|*:mt6789)
         if [ "$KMI" = "android12-5.10" ]; then
           apply "$ds/fix_sysvipc_kabi_bypass_a16-6.12_below.patch"
           apply "$ds/fix_abi_padding_for_posix_mqueue.patch"
