@@ -54,16 +54,17 @@ def read_symvers(path):
 def read_allowed(path, device):
     """Return {symbol: reason} for the lines of the allowlist that apply to this device.
 
-    Line format: symbol <TAB> device globs, comma-separated <TAB> reason.
+    Line format: symbols, comma-separated <TAB> device globs, comma-separated <TAB> reason.
     """
     allowed = {}
     for line in open(path, encoding='utf-8'):
         line = line.rstrip('\n')
         if not line or line.startswith('#'):
             continue
-        symbol, globs, reason = line.split('\t', 2)
+        symbols, globs, reason = line.split('\t', 2)
         if any(fnmatch.fnmatchcase(device, g.strip()) for g in globs.split(',')):
-            allowed[symbol] = reason
+            for symbol in symbols.split(','):
+                allowed[symbol.strip()] = reason
     return allowed
 
 
@@ -91,8 +92,9 @@ def main():
 
     print(f'kmi-check: {len(ref)} reference symbols, {len(ref) - absent} in vmlinux, '
           f'{len(bad)} changed, {len(waived)} allowed')
-    for s in waived:
-        print(f'  allowed  {s}: {allowed[s]}')
+    for reason in dict.fromkeys(allowed[s] for s in waived):
+        names = ', '.join(s for s in waived if allowed[s] == reason)
+        print(f'  allowed  {names}: {reason}')
     for s in bad[:a.max]:
         print(f'  changed  {s}: reference {ref[s]:#010x}, built {built[s]:#010x}')
     if len(bad) > a.max:

@@ -662,6 +662,14 @@ ${KSUVER}
 ${SUSVER}
 EOF
 
+  # A tree this old turns __counted_by on for every compiler that knows the attribute. The stock
+  # compiler does not know it, the ZyC one does, and genksyms hashes it into the CRC of each symbol
+  # that takes a struct icc_path. Mainline later turned it off for clang below 19.1.3.
+  if [ "$CLANG" = zyc ] && grep -q '^#if __has_attribute(__counted_by__)$' "$COMMON_DIR/include/linux/compiler_attributes.h"; then
+    sed -i 's|^#if __has_attribute(__counted_by__)$|#if 0 /* __counted_by is off: see oplus/build.sh */|' "$COMMON_DIR/include/linux/compiler_attributes.h"
+    echo "  -> __counted_by turned off for the ZyC compiler"
+  fi
+
   # Off by default. The patch is applied the way its author applies it; it adds block/adios.c and
   # registers it, and the scheduler a block device uses stays the one the firmware selects.
   if [ "$ADIOS" = 1 ]; then
