@@ -252,7 +252,8 @@ host_fixes() {
 }
 
 # Security fixes from mainline for this kernel line, applied before anything else touches the tree.
-# A fix is applied when the tree lacks it. One that neither applies nor reverses is looked up in
+# A fix is applied when the tree lacks it and one of its variants fits without fuzz: a variant that
+# needs fuzz was written for another tree. One that neither applies nor reverses is looked up in
 # the markers file of the set: the sublevel a fix starts to matter at, or a line only a fixed tree has.
 apply_cves() {
   local dir="$NMS_PATCHES_DIR/common/cve/$KERNEL_VER" id f state mid mfile mkind mvalue
@@ -267,15 +268,18 @@ apply_cves() {
     case " $CVE_SKIP " in *" ${id#*-} "*) continue ;; esac
     state=""
     for f in "$dir/$id".patch "$dir/$id".v*.patch; do
-      if [ -f "$f" ] && patch -p1 --forward --dry-run -s < "$f" >/dev/null 2>&1; then
-        patch -p1 --forward -s --no-backup-if-mismatch < "$f" >/dev/null
+      [ -f "$f" ] || continue
+      # A fix written with the guard helpers does not compile on a tree that has no cleanup.h.
+      if [ ! -f include/linux/cleanup.h ] && grep -qE '^\+.*\b(scoped_)?guard\(' "$f"; then continue; fi
+      if patch -p1 --forward --dry-run -s -F0 < "$f" >/dev/null 2>&1; then
+        patch -p1 --forward -s -F0 --no-backup-if-mismatch < "$f" >/dev/null
         state=applied
         break
       fi
     done
     if [ -z "$state" ]; then
       for f in "$dir/$id".patch "$dir/$id".v*.patch; do
-        if [ -f "$f" ] && patch -p1 --reverse --dry-run -s < "$f" >/dev/null 2>&1; then
+        if [ -f "$f" ] && patch -p1 --reverse --dry-run -s -F0 < "$f" >/dev/null 2>&1; then
           state=present
           break
         fi
