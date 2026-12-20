@@ -246,7 +246,7 @@ The first runs of the check found four defects, all fixed in `build.sh` on 2026-
 - The three MediaTek files on 6.12 (`OP-PAD-LITE-A16`, `OP-ACE-6-ULTRA-A16`, `OP-ACE-6-ULTRA-A17`) got a Droidspaces patch written for older lines, which changed 5,810 CRCs on the Pad Lite. The 6.12 variant is now chosen by kernel line.
 - The sm8750 files are compiled with ZyC clang 19.0.0git. Their trees at 6.6.30, 6.6.56 and 6.6.57 turn `__counted_by` on for every compiler that knows the attribute, the stock compiler does not know it, and genksyms hashes the attribute into the CRC. Seven `icc_*` symbols, which take a `struct icc_path`, came out with another CRC. The build turns the attribute off on such trees, as mainline later did for clang below 19.1.3.
 
-The releases `oplus-9` and `oplus-17` were built before these fixes. Their 6.12 kernels would refuse most stock modules.
+The releases `oplus-9` and `oplus-17` were built before these fixes and were removed on 2026-12-20. `oplus-30` is the first release built with the check.
 
 Two things the WildKernels builds do are left out: prebuilt `.ko` files are not embedded through the module overlay, and the USB-ADB gate is not applied.
 
