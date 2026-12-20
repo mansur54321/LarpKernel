@@ -10,6 +10,7 @@ set -euo pipefail
 #
 # Environment switches:
 #   DROIDSPACES=0     build without the Droidspaces options (SYSVIPC, PID_NS, USER_NS, ...)
+#   ADIOS=1           add the ADIOS I/O scheduler (built in, not the default one)
 #   UNAME_SUFFIX=...  what follows "-<android release>-" in `uname -r`
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -48,6 +49,7 @@ done
 
 # Device defaults; devices/<DEVICE>.conf overrides them, the environment overrides both switches.
 ENV_DROIDSPACES="${DROIDSPACES:-}"
+ENV_ADIOS="${ADIOS:-}"
 ENV_UNAME_SUFFIX="${UNAME_SUFFIX:-}"
 LTO="thin"
 HMBIRD=0
@@ -68,6 +70,7 @@ BLACKLIST_MODULES="$DEFAULT_BLACKLIST"
 # shellcheck source=/dev/null
 source "$DEVICE_CONF"
 DROIDSPACES="${ENV_DROIDSPACES:-$DROIDSPACES}"
+ADIOS="${ENV_ADIOS:-0}"
 UNAME_SUFFIX="${ENV_UNAME_SUFFIX:-$UNAME_SUFFIX}"
 COMMON_URL="${COMMON_URL:-https://github.com/OnePlusOSS/$COMMON_REPO}"
 # kernel_patches names some patches after the Android version they were written for.
@@ -83,6 +86,7 @@ AK3_DIR="$WORK_DIR/AnyKernel3"
 KSUN_DIR="$KERNEL_PLATFORM_DIR/KernelSU-Next"
 KERNEL_PATCHES_DIR="$CACHE_DIR/kernel_patches"
 SUSFS_DIR="$CACHE_DIR/susfs4ksu"
+NMS_PATCHES_DIR="$CACHE_DIR/nms_patches"
 COMPAT_PY="$CACHE_DIR/apply_kernel_compat-${COMPAT_COMMIT:0:12}.py"
 META_FILE="$WORK_DIR/${MODEL}${OS_VERSION:+_$OS_VERSION}.txt"
 GKI_DEFCONFIG="$COMMON_DIR/arch/arm64/configs/gki_defconfig"
@@ -175,6 +179,7 @@ ensure_sources() {
   [ -z "$MODULES_REPO" ] || git_fetch_pin "https://github.com/OnePlusOSS/$MODULES_REPO" "$CACHE_DIR/src/$MODULES_REPO" "$MODULES_COMMIT" --depth=1
   git_pin https://github.com/WildKernels/kernel_patches "$KERNEL_PATCHES_DIR" "$KERNEL_PATCHES_COMMIT" --depth=1
   git_pin https://gitlab.com/simonpunk/susfs4ksu.git "$SUSFS_DIR" "$SUSFS_COMMIT" --depth=1
+  git_pin_sparse https://github.com/Bouteillepleine/kernel_patches "$NMS_PATCHES_DIR" "$NMS_PATCHES_COMMIT" common/cve experimental
   git_clone_pin https://github.com/KernelSU-Next/KernelSU-Next "$CACHE_DIR/KernelSU-Next" "$KSUN_COMMIT"
   git_clone_pin https://github.com/vc-teahouse/Baseband-guard "$CACHE_DIR/Baseband-guard" "$BBG_COMMIT"
 
@@ -246,9 +251,65 @@ host_fixes() {
   done
 }
 
+# Security fixes from mainline for this kernel line, applied before anything else touches the tree.
+# A fix is applied when the tree lacks it and one of its variants fits without fuzz: a variant that
+# needs fuzz was written for another tree. One that neither applies nor reverses is looked up in
+# the markers file of the set: the sublevel a fix starts to matter at, or a line only a fixed tree has.
+apply_cves() {
+  local dir="$NMS_PATCHES_DIR/common/cve/$KERNEL_VER" id f state mid mfile mkind mvalue
+  local applied=0 present=0 older=0 nofit=""
+  if [ ! -d "$dir" ]; then
+    echo "none for $KERNEL_VER" > "$WORK_DIR/cve.txt"
+    return 0
+  fi
+  echo "[*] Applying CVE backports @ ${NMS_PATCHES_COMMIT:0:12}..."
+  cd "$COMMON_DIR"
+  for id in $(find "$dir" -maxdepth 1 -name '*-CVE-*.patch' -printf '%f\n' | sed 's/\(\.v[0-9]*\)\{0,1\}\.patch$//' | sort -u); do
+    case " $CVE_SKIP " in *" ${id#*-} "*) continue ;; esac
+    state=""
+    for f in "$dir/$id".patch "$dir/$id".v*.patch; do
+      [ -f "$f" ] || continue
+      # A fix written with the guard helpers does not compile on a tree that has no cleanup.h.
+      if [ ! -f include/linux/cleanup.h ] && grep -qE '^\+.*\b(scoped_)?guard\(' "$f"; then continue; fi
+      if patch -p1 --forward --dry-run -s -F0 < "$f" >/dev/null 2>&1; then
+        patch -p1 --forward -s -F0 --no-backup-if-mismatch < "$f" >/dev/null
+        state=applied
+        break
+      fi
+    done
+    if [ -z "$state" ]; then
+      for f in "$dir/$id".patch "$dir/$id".v*.patch; do
+        if [ -f "$f" ] && patch -p1 --reverse --dry-run -s -F0 < "$f" >/dev/null 2>&1; then
+          state=present
+          break
+        fi
+      done
+    fi
+    if [ -z "$state" ] && [ -f "$dir/markers" ]; then
+      while IFS='|' read -r mid mfile mkind mvalue; do
+        [ "$mid" = "$id" ] || continue
+        case "$mkind" in
+          minsub) [ "$SUBLEVEL" -ge "$mvalue" ] || state=older ;;
+          fixed) ! grep -qP -- "$mvalue" "$mfile" 2>/dev/null || state=present ;;
+        esac
+      done < <(grep -v '^#' "$dir/markers")
+    fi
+    case "$state" in
+      applied) applied=$((applied + 1)) ;;
+      present) present=$((present + 1)) ;;
+      older) older=$((older + 1)) ;;
+      *) nofit="$nofit ${id#*-}" ;;
+    esac
+    echo "  -> ${id#*-}: ${state:-does not fit this tree}"
+  done
+  echo "$applied applied, $present already in the source, $older not for this sublevel${nofit:+, no fit:$nofit}" > "$WORK_DIR/cve.txt"
+  echo "  -> $(cat "$WORK_DIR/cve.txt")"
+}
+
 apply_patches() {
   read_kernel_version
   echo "[*] $DEVICE ($PLATFORM, $SOC): $KERNEL_FULL_VER${OS_VERSION:+, $OS_VERSION}"
+  apply_cves
 
   echo "[1/11] Cleaning ABI protected exports..."
   cd "$KERNEL_PLATFORM_DIR"
@@ -492,10 +553,8 @@ CONFIG_IP_NF_TARGET_TTL=y
 CONFIG_IP6_NF_TARGET_HL=y
 CONFIG_IP6_NF_MATCH_HL=y
 EOF
-  case "$KERNEL_VER:$PLATFORM" in
-    6.12:*|*:mt*) ;;
-    *) echo "CONFIG_BPF_STREAM_PARSER=y" | add_config ;;
-  esac
+  # No CONFIG_BPF_STREAM_PARSER: it adds members to struct sk_psock, which changes the CRC of
+  # sk_filter_trim_cap and four more KMI symbols, and the stock bluetooth.ko then does not load.
   add_config <<EOF
 CONFIG_IP_SET=y
 CONFIG_IP_SET_MAX=65534
@@ -528,12 +587,14 @@ EOF
   if [ "$DROIDSPACES" = 1 ]; then
     echo "[9/11] Adding Droidspaces support (SysV IPC without a KMI break, namespaces)..."
     local ds="$common/droidspaces"
-    case "$PLATFORM" in
-      sm8850|sm8845)
+    # 6.12 makes the symbol CRCs with gendwarfksyms, and only the variant written for it keeps them:
+    # with the 6_7_8 one, every symbol whose types reach task_struct gets another CRC.
+    case "$KMI:$PLATFORM" in
+      android16-6.12:*)
         apply "$ds/fix_sysvipc_kabi_a16-6.12.patch" ;;
-      sm8550|sm7550)
+      *:sm8550|*:sm7550)
         apply "$ds/fix_sysvipc_kabi_1_2_3.patch" ;;
-      sm8450|sm8475|mt6895|mt6983|mt6789)
+      *:sm8450|*:sm8475|*:mt6895|*:mt6983|*:mt6789)
         if [ "$KMI" = "android12-5.10" ]; then
           apply "$ds/fix_sysvipc_kabi_bypass_a16-6.12_below.patch"
           apply "$ds/fix_abi_padding_for_posix_mqueue.patch"
@@ -601,6 +662,23 @@ ${KSUVER}
 ${SUSVER}
 EOF
 
+  # A tree this old turns __counted_by on for every compiler that knows the attribute. The stock
+  # compiler does not know it, the ZyC one does, and genksyms hashes it into the CRC of each symbol
+  # that takes a struct icc_path. Mainline later turned it off for clang below 19.1.3.
+  if [ "$CLANG" = zyc ] && grep -q '^#if __has_attribute(__counted_by__)$' "$COMMON_DIR/include/linux/compiler_attributes.h"; then
+    sed -i 's|^#if __has_attribute(__counted_by__)$|#if 0 /* __counted_by is off: see oplus/build.sh */|' "$COMMON_DIR/include/linux/compiler_attributes.h"
+    echo "  -> __counted_by turned off for the ZyC compiler"
+  fi
+
+  # Off by default. The patch is applied the way its author applies it; it adds block/adios.c and
+  # registers it, and the scheduler a block device uses stays the one the firmware selects.
+  if [ "$ADIOS" = 1 ]; then
+    echo "[*] ADIOS=1: adding the ADIOS I/O scheduler..."
+    cd "$COMMON_DIR"
+    apply "$NMS_PATCHES_DIR/experimental/adios_ioscheduler_${KERNEL_VER}.patch" --ignore-whitespace -F3 --no-backup-if-mismatch
+    echo "CONFIG_MQ_IOSCHED_ADIOS=y" | add_config
+  fi
+
   local rejects
   rejects="$(find "$COMMON_DIR/" "$KSUN_DIR" -name "*.rej")"
   [ -z "$rejects" ] || die "unresolved rejects:"$'\n'"$rejects"
@@ -638,6 +716,10 @@ build_kernel() {
   export KBUILD_BUILD_USER="build-user"
   export KBUILD_BUILD_HOST="build-host"
   export KBUILD_BUILD_VERSION=1
+  # The vendor build (Kleaf) sets this. On 6.12 the symbol CRCs come from gendwarfksyms, and without
+  # the variable it hashes the reserved KABI fields as written: about two thirds of the CRCs then
+  # differ from the stock kernel. Older trees do not read it.
+  export KBUILD_GENDWARFKSYMS_STABLE=1
 
   cat > "$COMMON_DIR/ld-wrapper" <<'WRAP'
 #!/bin/bash
@@ -693,7 +775,9 @@ WRAP
   "${mk[@]}" olddefconfig
   # Kconfig drops an option whose dependencies are not met without saying so.
   # RUST: a file that names a Rust toolchain builds a tree whose config asks for Rust.
-  for opt in KSU KSU_SUSFS ${RUST:+RUST}; do
+  local want="KSU KSU_SUSFS ${RUST:+RUST}"
+  [ "$ADIOS" != 1 ] || want="$want MQ_IOSCHED_ADIOS"
+  for opt in $want; do
     grep -q "^CONFIG_$opt=y" "$out/.config" || die "CONFIG_$opt is not set in the final config"
   done
 
@@ -708,6 +792,21 @@ WRAP
   [ -f "$img" ] || die "the build finished without $img"
   [ "$(stat -c %s "$img")" -ge 6102400 ] || die "$img is too small to be a kernel"
 
+  # Symbol versions against the ABI reference of the tree, see kmi-check.py.
+  local abi="" symvers="$COMMON_DIR/$out/vmlinux.symvers" kmi_line
+  local f
+  for f in gki/aarch64/abi.stg android/abi_gki_aarch64.stg android/abi_gki_aarch64.xml; do
+    if [ -f "$COMMON_DIR/$f" ]; then abi="$COMMON_DIR/$f"; break; fi
+  done
+  [ -f "$symvers" ] || symvers="$COMMON_DIR/$out/Module.symvers"
+  [ -n "$abi" ] || die "the tree has no ABI reference (gki/aarch64/abi.stg, android/abi_gki_aarch64.stg or .xml)"
+  [ -f "$symvers" ] || die "the build left no vmlinux.symvers"
+  echo "[*] Checking symbol versions against ${abi#"$COMMON_DIR"/}..."
+  if ! python3 "$ROOT_DIR/kmi-check.py" "$abi" "$symvers" --allow "$ROOT_DIR/kmi-allow.tsv" --device "$DEVICE" | tee "$WORK_DIR/kmi.log"; then
+    die "KMI check failed: a stock module that imports one of these symbols would not load"
+  fi
+  kmi_line="$(head -n1 "$WORK_DIR/kmi.log" | sed 's/^kmi-check: //')"
+
   echo "[*] Packaging the AnyKernel3 zip..."
   cp "$img" "$AK3_DIR/Image"
   cp "$META_FILE" "$AK3_DIR/"
@@ -720,7 +819,9 @@ WRAP
         patch -p1 --forward < "$KERNEL_PATCHES_DIR/common/bbg/0001-Enable-volume-input-to-enable-bbg-efisp-patch.patch"
       fi ;;
   esac
-  local zip_name="AK3_${MODEL}${OS_VERSION:+_$OS_VERSION}_${KERNEL_FULL_VER}_KSUN_${KSUVER}_SuSFS_${SUSVER}.zip"
+  local extra=""
+  [ "$ADIOS" != 1 ] || extra="_ADIOS"
+  local zip_name="AK3_${MODEL}${OS_VERSION:+_$OS_VERSION}_${KERNEL_FULL_VER}_KSUN_${KSUVER}_SuSFS_${SUSVER}${extra}.zip"
   rm -f "$OUT_DIR/$zip_name"
   zip -r9 "$OUT_DIR/$zip_name" ./* -x "*.git*" -x "README.md" >/dev/null
 
@@ -737,11 +838,14 @@ kernel=$KERNEL_FULL_VER
 ksun=$KSUVER
 susfs=$SUSVER
 droidspaces=$DROIDSPACES
+adios=$ADIOS
 source=$COMMON_REPO@$COMMON_COMMIT
 zip=$zip_name
 zip_sha256=$zip_sha
 image_sha256=$img_sha
 uname=$uname_line
+kmi=$kmi_line
+cve=$(cat "$WORK_DIR/cve.txt" 2>/dev/null || true)
 EOF
   echo "============================================"
   echo "BUILD COMPLETE: $DEVICE"
@@ -749,6 +853,7 @@ EOF
   echo "  ZIP SHA256:   $zip_sha"
   echo "  Image SHA256: $img_sha"
   echo "  Uname:        $uname_line"
+  echo "  KMI:          $kmi_line"
   echo "============================================"
 }
 

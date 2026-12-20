@@ -171,12 +171,24 @@ gh workflow run build.yml -f devices="*-A17 GKI-*" -f release=true
 | --- | --- | --- |
 | `devices` | `all` | Names of device files separated by spaces; shell globs work |
 | `droidspaces` | on | Add the Droidspaces options, see below. A file that sets `DROIDSPACES` itself keeps its value |
+| `adios` | off | Add the [ADIOS I/O scheduler](#adios-io-scheduler) |
 | `patch_only` | off | Stop once the patches are applied: a check of the pins that takes a few minutes per device |
 | `release` | off | Put the zips and a `SHA256SUMS` file into a draft release |
 
 The draft gets its title and notes from [`release-notes.py`](./release-notes.py): a table with one download link per model and kernel version. The links start to work when the draft is published.
 
 Each file is its own job on a standard `ubuntu-24.04` runner. On 2026-12-19 a job took 12 to 32 minutes, and a run of all 171 files took 1 hour 27 minutes with 40 jobs running at a time. The 67 Android 17 and generic files took 45 minutes. The zip and a `.info` file with its hashes are kept as the artifact `kernel-<DEVICE>`. A draft release is visible only to the repository owner until it is published by hand.
+
+## Monitor
+
+The workflow [Kernel monitor](../.github/workflows/monitor.yml) runs once a week and opens an issue, or updates the open one, when it finds any of these:
+
+- a kernel version in realme or OPPO firmware that has no generic file;
+- a OnePlus model with a kernel version, under some Android version, that [`monitor-seen.tsv`](./monitor-seen.tsv) does not list;
+- a OnePlusOSS branch whose head moved away from the pin of a device file;
+- a SUSFS branch for `android17-6.18`.
+
+[`monitor.py`](./monitor.py) does the first two from a copy of [oem-kernel-build-version](https://github.com/luigimak/oem-kernel-build-version). Once the new kernels have their files, `python3 monitor.py <data dir> --accept` rewrites `monitor-seen.tsv`.
 
 ## Build locally
 
@@ -194,14 +206,16 @@ Host tools: the same as for the OnePlus 12 build, listed in the [main README](..
 | Switch | Default | Effect |
 | --- | --- | --- |
 | `DROIDSPACES=0` | `1` | Leaves `SYSVIPC`, `DEVTMPFS`, `POSIX_MQUEUE`, `PID_NS`, `USER_NS` and `MACVLAN` as in the stock config. With them on, `/proc/filesystems` and `/proc/self/ns` differ from stock, which an app can read |
+| `ADIOS=1` | `0` | Adds the [ADIOS I/O scheduler](#adios-io-scheduler) |
 | `UNAME_SUFFIX=...` | see below | What follows `-<android release>-` in `uname -r` |
 
-`uname -r` has the shape the stock kernels have, `6.6.89-android15-8-o-g<commit>-4k`: the KMI generation from the source tree and the first 12 digits of the pinned OnePlusOSS commit. The commit differs from the one in the stock firmware, because OnePlus builds from an internal tree. When you know the stock string of a firmware, set `UNAME_SUFFIX` in the device file, as the Android 17 files do, or in the environment for one build.
+`uname -r` is the release string of a stock firmware build wherever the firmware database has a build of that model with the same Android version and kernel version: 172 of the 204 OnePlus files have it in `UNAME_SUFFIX`, with the firmware named in the comment above the line. The other 32 files, and the generic ones, get the shape of a stock string, `6.6.89-android15-8-o-g<commit>-4k`, with the KMI generation from the source tree and the first 12 digits of the pinned commit. `./update-pins.sh` removes `UNAME_SUFFIX` from a file whose kernel source it moves, because the string names the commit of one firmware build.
 
 ## What a build contains
 
 The steps of `build.sh`, in order:
 
+0. Security fixes from mainline for the kernel line, see [CVE fixes](#cve-fixes).
 1. KernelSU-Next from a pinned commit, wired into `drivers/` the way its `setup.sh` does it.
 2. SUSFS v2.4.0 for the KMI of the device, with the WildKernels fixes for KernelSU-Next and for the places where a OnePlus tree differs from plain GKI. On a tree where a fix hunk is rejected, the build goes on only if the file already holds what that hunk would leave there.
 3. Baseband-guard LSM. On sm8850 and sm8845 it lets `abl` and `efisp` be written, and the installer asks about that with the volume keys.
@@ -213,7 +227,36 @@ The steps of `build.sh`, in order:
 
 Kconfig drops an option whose dependencies are not met without saying so. The script stops a build whose final config has no `CONFIG_KSU` or `CONFIG_KSU_SUSFS`, or no `CONFIG_RUST` when the device file names a Rust toolchain.
 
+### CVE fixes
+
+A firmware kernel stays on its sublevel until the next OTA, and fixes that mainline already has can be missing from it. The build applies a set of backports for the kernel line before any other patch: 23 CVE fixes on the five lines together, 10 to 19 per line. The patches come from [Bouteillepleine/kernel_patches](https://github.com/Bouteillepleine/kernel_patches) at a pinned commit. Each one names the mainline commit it backports, and all of those commits were found on kernel.org on 2026-12-20. For 73 of the 87 patch files every added line is a line of the mainline commit; the rest differ where an older tree needs it, for example `del_timer_sync()` in place of `timer_delete_sync()`.
+
+For each fix the build tries the patch and its variants without fuzz: the context has to match line for line. If a variant applies, the tree lacked the fix. If it reverses cleanly, or the tree holds a line that only fixed code has, the fix is already there. A fix can also be marked as not relevant below a given sublevel. Anything else is reported as `no fit` in the build log and in the `.info` file, and the build goes on without that fix. `no fit` leaves the question open: the tree may hold the fix in another form, or it may still lack it. In the build of all 239 files on 2026-12-20, 53 kernels had one to five fixes of this kind, none of them on the 6.12 line, and a kernel got 3 to 19 fixes applied.
+
+Two fixes of the set are left out (`CVE_SKIP` in `pins.conf`): CVE-2026-99490 and CVE-2026-99491 for the Wacom tablet driver, which were rewritten by hand for the older lines.
+
+### KMI check
+
+A module of the stock firmware loads only when every kernel symbol it imports has the CRC the module was built with. A GKI source tree lists those symbols with their CRCs in `android/abi_gki_aarch64.stg` (`.xml` in older trees, `gki/aarch64/abi.stg` in 6.12). After the compile, [`kmi-check.py`](./kmi-check.py) compares that list with `vmlinux.symvers` of the build, and the build stops when a symbol has another CRC. An exception needs a line in [`kmi-allow.tsv`](./kmi-allow.tsv) with the reason. It has four lines, all for OnePlus trees whose published source itself gives a symbol another CRC than the reference in the same tree: `lru_gen_caps`, the exports of `fs/open.c` and of `block/blk-mq.c` in the MediaTek 5.15 tree of the Nord 6 and Nord 6X, and one vendor hook in the sm8750 tree at 6.6.30. Each reason was traced in the source. The CRCs of the stock kernels were not read from a phone. The check does not cover two things: the symbols that GKI modules export, because the build compiles no modules, and whatever a vendor added to its stock kernel beyond the published source.
+
+The first runs of the check found four defects, all fixed in `build.sh` on 2026-12-20:
+
+- `CONFIG_BPF_STREAM_PARSER=y`, taken over from the WildKernels build, adds members to `struct sk_psock`. That changed the CRC of `sk_filter_trim_cap` and of four more symbols, and the stock `bluetooth.ko` imports the first one. The option is no longer set. Every kernel below 6.12 had it, except the MediaTek files.
+- On 6.12 the CRCs come from `gendwarfksyms`, and the vendor build runs it with `KBUILD_GENDWARFKSYMS_STABLE=1`. Without the variable, 6,476 of the 9,859 symbols of the 6.12.69 build had another CRC than the reference. The build now sets it.
+- The three MediaTek files on 6.12 (`OP-PAD-LITE-A16`, `OP-ACE-6-ULTRA-A16`, `OP-ACE-6-ULTRA-A17`) got a Droidspaces patch written for older lines, which changed 5,810 CRCs on the Pad Lite. The 6.12 variant is now chosen by kernel line.
+- The sm8750 files are compiled with ZyC clang 19.0.0git. Their trees at 6.6.30, 6.6.56 and 6.6.57 turn `__counted_by` on for every compiler that knows the attribute, the stock compiler does not know it, and genksyms hashes the attribute into the CRC. Seven `icc_*` symbols, which take a `struct icc_path`, came out with another CRC. The build turns the attribute off on such trees, as mainline later did for clang below 19.1.3.
+
+The releases `oplus-9` and `oplus-17` were built before these fixes. Their 6.12 kernels would refuse most stock modules.
+
 Two things the WildKernels builds do are left out: prebuilt `.ko` files are not embedded through the module overlay, and the USB-ADB gate is not applied.
+
+### ADIOS I/O scheduler
+
+`ADIOS=1`, or the input `adios` of the workflow, adds the ADIOS I/O scheduler from the `experimental` folder of [Bouteillepleine/kernel_patches](https://github.com/Bouteillepleine/kernel_patches), applied the way its author applies it. The switch is off by default, and the kernels in the releases do not carry the scheduler. A zip built with it has `_ADIOS` at the end of its name.
+
+The scheduler is built in and nothing selects it. A block device keeps the scheduler the firmware gives it until root writes `adios` to `/sys/block/<device>/queue/scheduler`, and a reboot puts the stock one back.
+
+On 2026-12-20, 10 of 11 sample files built with the switch and passed the KMI check: two per kernel line from 5.10 to 6.12, MediaTek and Qualcomm among them. `OP12-A15-6.1.75` did not: the 6.1 patch does not fit trees on 6.1.57 and 6.1.75, and the build stops there. No kernel with the scheduler was booted.
 
 ## Inputs are pinned
 

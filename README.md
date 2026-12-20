@@ -12,7 +12,7 @@ Kernels with root (KernelSU-Next) and root hiding (SUSFS) for OnePlus, realme an
 ![KernelSU-Next uapi 7](https://img.shields.io/badge/KernelSU--Next-uapi_7-24292f?style=flat-square)
 ![SUSFS v2.4.0](https://img.shields.io/badge/SUSFS-v2.4.0-24292f?style=flat-square)
 
-[Supported phones](#supported-phones) · [Find your kernel](#find-your-kernel) · [Install](#install) · [Downloads](https://github.com/mansur54321/LarpKernel/releases)
+[Supported phones](#supported-phones) · [Find your kernel](#find-your-kernel) · [Install](#install) · [Downloads](https://github.com/mansur54321/LarpKernel/releases/latest)
 
 </div>
 
@@ -21,12 +21,13 @@ Kernels with root (KernelSU-Next) and root hiding (SUSFS) for OnePlus, realme an
 
 ## Supported phones
 
-| Brand | Models | Android | Download | List of models |
-| --- | --- | --- | --- | --- |
-| OnePlus | 59 | 14 to 16 | [`oplus-9`](https://github.com/mansur54321/LarpKernel/releases/tag/oplus-9) | [OnePlus](./oplus/README.md#devices) |
-| OnePlus | 34 | 17 | [`oplus-17`](https://github.com/mansur54321/LarpKernel/releases/tag/oplus-17) | [OnePlus](./oplus/README.md#devices) |
-| realme | 90 | 14 to 17 | [`oplus-17`](https://github.com/mansur54321/LarpKernel/releases/tag/oplus-17) | [realme](./oplus/realme.md) |
-| OPPO | 133 | 14 to 17 | [`oplus-17`](https://github.com/mansur54321/LarpKernel/releases/tag/oplus-17) | [OPPO](./oplus/oppo.md) |
+All kernels are in one release: **[download](https://github.com/mansur54321/LarpKernel/releases/latest)**.
+
+| Brand | Models | Android | List of models |
+| --- | --- | --- | --- |
+| OnePlus | 59 | 14 to 17 | [OnePlus](./oplus/README.md#devices) |
+| realme | 90 | 14 to 17 | [realme](./oplus/realme.md) |
+| OPPO | 133 | 14 to 17 | [OPPO](./oplus/oppo.md) |
 
 ## Find your kernel
 
@@ -60,6 +61,7 @@ The installer in the zip checks the kernel in the `boot` partition. It stops whe
 | [KernelSU-Next](https://github.com/KernelSU-Next/KernelSU-Next) | Root, built into the kernel |
 | [SUSFS](https://gitlab.com/simonpunk/susfs4ksu) v2.4.0 | Hides root from apps |
 | [Baseband-guard](https://github.com/vc-teahouse/Baseband-guard) | Write-protects the modem and bootloader partitions |
+| CVE fixes | Security fixes from mainline that the kernel of a firmware does not have yet. [Details](./oplus/README.md#cve-fixes) |
 | BBR and BBRv3 | TCP congestion control. BBR only on 6.12 |
 | CAKE and other qdiscs, IP sets, IPv6 NAT, TTL and HL targets | Traffic shaping and firewall options |
 | NTSync | The Windows NT synchronisation driver that Wine uses |
@@ -84,7 +86,8 @@ LarpKernel is build and audit tooling. The kernel features and the data come fro
 | [susfs4ksu](https://gitlab.com/simonpunk/susfs4ksu) | simonpunk | hiding root from userspace |
 | [kernel_patches](https://github.com/WildKernels/kernel_patches), [OnePlus_KernelSU_SUSFS](https://github.com/WildKernels/OnePlus_KernelSU_SUSFS), [GKI_KernelSU_SUSFS](https://github.com/WildKernels/GKI_KernelSU_SUSFS) | WildKernels (TheWildJames and contributors) | SUSFS fix patches, BBRv3 and NTSync backports, optimisation patches, the SUSFS source-compat scripts, the toolchain cache, the device table of the OnePlus lineup for Android 14 to 16 |
 | [oem-kernel-build-version](https://github.com/luigimak/oem-kernel-build-version) | luigimak | the kernel release strings of OnePlus, realme and OPPO firmware: which kernel each Android 17 build runs, and the lists of realme and OPPO models and versions |
-| [OnePlus-KsuNext_NMS](https://github.com/Bouteillepleine/OnePlus-KsuNext_NMS) | Bouteillepleine | two choices of source tree for the Android 17 files, named on the lineup page |
+| [OnePlus-KsuNext_NMS](https://github.com/Bouteillepleine/OnePlus-KsuNext_NMS) | Bouteillepleine | two choices of source tree for the Android 17 files, named on the lineup page; the idea of checking symbol CRCs against the ABI reference of the source tree; the build variable that keeps the CRCs of 6.12 |
+| [kernel_patches](https://github.com/Bouteillepleine/kernel_patches) | Bouteillepleine | the CVE backports for each kernel line, the ADIOS patch |
 | [Baseband-guard](https://github.com/vc-teahouse/Baseband-guard) | vc-teahouse | write protection for modem and bootloader partitions |
 | [Droidspaces-OSS](https://github.com/ravindu644/Droidspaces-OSS) | ravindu644 | SysV IPC patch that keeps the `task_struct` ABI |
 | [AnyKernel3](https://github.com/osm0sis/AnyKernel3) | osm0sis, WildKernels fork | flashable zip |

@@ -1,0 +1,67 @@
+name: Kernel monitor
+
+# Once a week: look for kernels that firmware runs and the repository does not cover,
+# for OnePlus source branches that moved, and for a SUSFS branch for android17-6.18.
+# News goes into one open issue.
+
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  monitor:
+    name: Look for new kernels
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare with the firmware database and the source branches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          git clone --quiet --depth=1 https://github.com/luigimak/oem-kernel-build-version db
+          python3 oplus/monitor.py db/data > report.md
+
+          moved="$(./oplus/update-pins.sh | grep -- ' -> ' || true)"
+          if [ -n "$moved" ]; then
+            {
+              echo '### OnePlus source branches that moved'
+              echo
+              sed 's/^/- /' <<<"$moved"
+              echo
+              echo 'Run `./oplus/update-pins.sh`, build the files it changed, commit.'
+              echo
+            } >> report.md
+          fi
+
+          if git ls-remote --heads https://gitlab.com/simonpunk/susfs4ksu | grep -q 'android17-6\.18'; then
+            {
+              echo '### SUSFS has a branch for android17-6.18'
+              echo
+              echo 'Kernels for 6.18 can be added now. Remove `android17-6.18` from `NO_FILE` in `oplus/monitor.py` with them.'
+              echo
+            } >> report.md
+          fi
+
+          if [ ! -s report.md ]; then
+            echo "Nothing new." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+
+          number="$(gh issue list --state open --limit 100 --json number,title \
+            --jq '[.[] | select(.title | startswith("Kernel monitor"))][0].number // empty')"
+          if [ -z "$number" ]; then
+            gh issue create --title "Kernel monitor: new kernels or sources" --body-file report.md
+          elif [ "$(gh issue view "$number" --json body --jq .body)" != "$(cat report.md)" ]; then
+            gh issue edit "$number" --body-file report.md
+            gh issue comment "$number" --body "The list changed, see the description."
+          fi

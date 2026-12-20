@@ -115,4 +115,23 @@ out += [
     '',
     f'Built by [this workflow run]({a.run_url}) from commit `{a.commit}`. Kernel source, KernelSU-Next, SUSFS and the compilers are pinned in [`oplus/`]({docs}/oplus). `SHA256SUMS` holds the checksum of every zip.',
 ]
+applied = [int(i['cve'].split()[0]) for i in infos if i.get('cve', '')[:1].isdigit()]
+if applied:
+    span = str(min(applied)) if min(applied) == max(applied) else f'{min(applied)} to {max(applied)}'
+    text = f'[CVE fixes]({docs}/oplus/README.md#cve-fixes) from mainline went in where the source lacked them: {span} per kernel.'
+    nofit = sum('no fit:' in i.get('cve', '') for i in infos)
+    if nofit:
+        text += f' On {nofit} of the {len(infos)} kernels some fixes of the set did not fit the source and were left out; the build log of each kernel names them.'
+    out += ['', text]
+if all(i.get('kmi') for i in infos):
+    text = f'Each kernel passed the [KMI check]({docs}/oplus/README.md#kmi-check): the symbols that stock modules may import have the CRCs of the ABI reference in the source tree.'
+    waived = sum(not i['kmi'].endswith(' 0 allowed') for i in infos)
+    if waived:
+        text += f' For {waived} of them the check allowed listed exceptions, where the vendor source itself gives a symbol another CRC than its reference.'
+    out += ['', text]
+if any(i.get('adios') == '1' for i in infos):
+    out += [
+        '',
+        f'These kernels carry the [ADIOS I/O scheduler]({docs}/oplus/README.md#adios-io-scheduler) next to the stock ones.',
+    ]
 print('\n'.join(out))
