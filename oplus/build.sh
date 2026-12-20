@@ -710,6 +710,10 @@ build_kernel() {
   export KBUILD_BUILD_USER="build-user"
   export KBUILD_BUILD_HOST="build-host"
   export KBUILD_BUILD_VERSION=1
+  # The vendor build (Kleaf) sets this. On 6.12 the symbol CRCs come from gendwarfksyms, and without
+  # the variable it hashes the reserved KABI fields as written: about two thirds of the CRCs then
+  # differ from the stock kernel. Older trees do not read it.
+  export KBUILD_GENDWARFKSYMS_STABLE=1
 
   cat > "$COMMON_DIR/ld-wrapper" <<'WRAP'
 #!/bin/bash
