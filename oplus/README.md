@@ -239,9 +239,23 @@ Two fixes of the set are left out (`CVE_SKIP` in `pins.conf`): CVE-2026-99490 an
 
 A module of the stock firmware loads only when every kernel symbol it imports has the CRC the module was built with. A GKI source tree lists those symbols with their CRCs in `android/abi_gki_aarch64.stg` (`.xml` in older trees, `gki/aarch64/abi.stg` in 6.12). After the compile, [`kmi-check.py`](./kmi-check.py) compares that list with `vmlinux.symvers` of the build, and the build stops when a symbol has another CRC. An exception needs a line in [`kmi-allow.tsv`](./kmi-allow.tsv) with the reason. It has one line: `lru_gen_caps` in OnePlus trees, where the vendor source itself declares the symbol with another type than the reference. The check does not cover two things: the symbols that GKI modules export, because the build compiles no modules, and whatever a vendor added to its stock kernel beyond the published source.
 
-The first run of the check found a defect. `CONFIG_BPF_STREAM_PARSER=y`, taken over from the WildKernels build, adds members to `struct sk_psock`. That changed the CRC of `sk_filter_trim_cap` and of four more symbols, and the stock `bluetooth.ko` imports the first one. The option is no longer set.
+The first runs of the check found three defects, all fixed in `build.sh` on 2026-12-20:
+
+- `CONFIG_BPF_STREAM_PARSER=y`, taken over from the WildKernels build, adds members to `struct sk_psock`. That changed the CRC of `sk_filter_trim_cap` and of four more symbols, and the stock `bluetooth.ko` imports the first one. The option is no longer set. Every kernel below 6.12 had it, except the MediaTek files.
+- On 6.12 the CRCs come from `gendwarfksyms`, and the vendor build runs it with `KBUILD_GENDWARFKSYMS_STABLE=1`. Without the variable, 6,476 of the 9,859 symbols of the 6.12.69 build had another CRC than the reference. The build now sets it.
+- The three MediaTek files on 6.12 (`OP-PAD-LITE-A16`, `OP-ACE-6-ULTRA-A16`, `OP-ACE-6-ULTRA-A17`) got a Droidspaces patch written for older lines, which changed 5,810 CRCs on the Pad Lite. The 6.12 variant is now chosen by kernel line.
+
+The releases `oplus-9` and `oplus-17` were built before these fixes. Their 6.12 kernels would refuse most stock modules.
 
 Two things the WildKernels builds do are left out: prebuilt `.ko` files are not embedded through the module overlay, and the USB-ADB gate is not applied.
+
+### ADIOS I/O scheduler
+
+`ADIOS=1`, or the input `adios` of the workflow, adds the ADIOS I/O scheduler from the `experimental` folder of [Bouteillepleine/kernel_patches](https://github.com/Bouteillepleine/kernel_patches), applied the way its author applies it. The switch is off by default, and the kernels in the releases do not carry the scheduler. A zip built with it has `_ADIOS` at the end of its name.
+
+The scheduler is built in and nothing selects it. A block device keeps the scheduler the firmware gives it until root writes `adios` to `/sys/block/<device>/queue/scheduler`, and a reboot puts the stock one back.
+
+On 2026-12-20, 10 of 11 sample files built with the switch and passed the KMI check: two per kernel line from 5.10 to 6.12, MediaTek and Qualcomm among them. `OP12-A15-6.1.75` did not: the 6.1 patch does not fit trees on 6.1.57 and 6.1.75, and the build stops there. No kernel with the scheduler was booted.
 
 ## Inputs are pinned
 
