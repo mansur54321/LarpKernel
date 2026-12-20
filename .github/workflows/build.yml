@@ -11,12 +11,8 @@ on:
         description: Add the Droidspaces options (SysV IPC, PID and user namespaces)
         type: boolean
         default: true
-      bore:
-        description: Experimental, add the BORE CPU scheduler
-        type: boolean
-        default: false
       adios:
-        description: Experimental, add the ADIOS I/O scheduler (built in, not the default one)
+        description: Add the ADIOS I/O scheduler (built in, not the default one)
         type: boolean
         default: false
       patch_only:
@@ -93,7 +89,6 @@ jobs:
         env:
           DEVICE: ${{ matrix.device }}
           DROIDSPACES: ${{ inputs.droidspaces && '1' || '0' }}
-          BORE: ${{ inputs.bore && '1' || '0' }}
           ADIOS: ${{ inputs.adios && '1' || '0' }}
           PATCH_ONLY: ${{ inputs.patch_only }}
         run: |

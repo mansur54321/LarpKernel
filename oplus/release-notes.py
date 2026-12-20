@@ -127,11 +127,9 @@ if all(i.get('kmi') for i in infos):
         '',
         f'Each kernel passed the [KMI check]({docs}/oplus/README.md#kmi-check): the symbols that stock modules may import have the CRCs of the ABI reference in the source tree.',
     ]
-extra = [name for key, name in (('bore', 'the BORE CPU scheduler'), ('adios', 'the ADIOS I/O scheduler'))
-         if any(i.get(key) == '1' for i in infos)]
-if extra:
+if any(i.get('adios') == '1' for i in infos):
     out += [
         '',
-        f'Experimental: these kernels carry {" and ".join(extra)}, see [Experimental schedulers]({docs}/oplus/README.md#experimental-schedulers).',
+        f'These kernels carry the [ADIOS I/O scheduler]({docs}/oplus/README.md#adios-io-scheduler) next to the stock ones.',
     ]
 print('\n'.join(out))

@@ -10,8 +10,7 @@ set -euo pipefail
 #
 # Environment switches:
 #   DROIDSPACES=0     build without the Droidspaces options (SYSVIPC, PID_NS, USER_NS, ...)
-#   BORE=1            experimental: add the BORE CPU scheduler
-#   ADIOS=1           experimental: add the ADIOS I/O scheduler (built in, not the default one)
+#   ADIOS=1           add the ADIOS I/O scheduler (built in, not the default one)
 #   UNAME_SUFFIX=...  what follows "-<android release>-" in `uname -r`
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -50,7 +49,6 @@ done
 
 # Device defaults; devices/<DEVICE>.conf overrides them, the environment overrides both switches.
 ENV_DROIDSPACES="${DROIDSPACES:-}"
-ENV_BORE="${BORE:-}"
 ENV_ADIOS="${ADIOS:-}"
 ENV_UNAME_SUFFIX="${UNAME_SUFFIX:-}"
 LTO="thin"
@@ -72,7 +70,6 @@ BLACKLIST_MODULES="$DEFAULT_BLACKLIST"
 # shellcheck source=/dev/null
 source "$DEVICE_CONF"
 DROIDSPACES="${ENV_DROIDSPACES:-$DROIDSPACES}"
-BORE="${ENV_BORE:-0}"
 ADIOS="${ENV_ADIOS:-0}"
 UNAME_SUFFIX="${ENV_UNAME_SUFFIX:-$UNAME_SUFFIX}"
 COMMON_URL="${COMMON_URL:-https://github.com/OnePlusOSS/$COMMON_REPO}"
@@ -659,17 +656,12 @@ ${KSUVER}
 ${SUSVER}
 EOF
 
-  # Experimental and off by default. The patches are applied as published, without the per-tree
-  # adjustments their author makes in his own builds.
-  cd "$COMMON_DIR"
-  if [ "$BORE" = 1 ]; then
-    echo "[*] BORE=1: adding the BORE CPU scheduler..."
-    apply "$NMS_PATCHES_DIR/experimental/bore_${KERNEL_VER}.patch" --no-backup-if-mismatch
-    echo "CONFIG_SCHED_BORE=y" | add_config
-  fi
+  # Off by default. The patch is applied the way its author applies it; it adds block/adios.c and
+  # registers it, and the scheduler a block device uses stays the one the firmware selects.
   if [ "$ADIOS" = 1 ]; then
     echo "[*] ADIOS=1: adding the ADIOS I/O scheduler..."
-    apply "$NMS_PATCHES_DIR/experimental/adios_ioscheduler_${KERNEL_VER}.patch" --no-backup-if-mismatch
+    cd "$COMMON_DIR"
+    apply "$NMS_PATCHES_DIR/experimental/adios_ioscheduler_${KERNEL_VER}.patch" --ignore-whitespace -F3 --no-backup-if-mismatch
     echo "CONFIG_MQ_IOSCHED_ADIOS=y" | add_config
   fi
 
@@ -770,7 +762,6 @@ WRAP
   # Kconfig drops an option whose dependencies are not met without saying so.
   # RUST: a file that names a Rust toolchain builds a tree whose config asks for Rust.
   local want="KSU KSU_SUSFS ${RUST:+RUST}"
-  [ "$BORE" != 1 ] || want="$want SCHED_BORE"
   [ "$ADIOS" != 1 ] || want="$want MQ_IOSCHED_ADIOS"
   for opt in $want; do
     grep -q "^CONFIG_$opt=y" "$out/.config" || die "CONFIG_$opt is not set in the final config"
@@ -815,8 +806,7 @@ WRAP
       fi ;;
   esac
   local extra=""
-  [ "$BORE" != 1 ] || extra="${extra}_BORE"
-  [ "$ADIOS" != 1 ] || extra="${extra}_ADIOS"
+  [ "$ADIOS" != 1 ] || extra="_ADIOS"
   local zip_name="AK3_${MODEL}${OS_VERSION:+_$OS_VERSION}_${KERNEL_FULL_VER}_KSUN_${KSUVER}_SuSFS_${SUSVER}${extra}.zip"
   rm -f "$OUT_DIR/$zip_name"
   zip -r9 "$OUT_DIR/$zip_name" ./* -x "*.git*" -x "README.md" >/dev/null
@@ -834,7 +824,6 @@ kernel=$KERNEL_FULL_VER
 ksun=$KSUVER
 susfs=$SUSVER
 droidspaces=$DROIDSPACES
-bore=$BORE
 adios=$ADIOS
 source=$COMMON_REPO@$COMMON_COMMIT
 zip=$zip_name
